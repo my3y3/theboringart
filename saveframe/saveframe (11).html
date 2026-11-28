@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Saveframe — The Boring Art</title>
+<style>
+  :root {
+    --bg: #090a09;
+    --panel: #111310;
+    --panel2: #191c17;
+    --border: #30362b;
+    --text: #f0f2e8;
+    --muted: #92988a;
+    --accent: #c8ff00;
+    --accent2: #c8ff00;
+    --danger: #ff6b7a;
+    --check1: #242820;
+    --check2: #171b15;
+    --radius: 8px;
+    --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    border-radius: 8px;
+    padding: 0.5rem 0.85rem;
+    transition: background .15s, border-color .15s, opacity .15s;
+  }
+  button:hover { background: #232a38; border-color: #3a4558; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: #fff;
+    font-weight: 600;
+  }
+  button.primary:hover { background: #4a7aef; }
+  button.ghost { background: transparent; }
+  button.active {
+    background: rgba(91, 140, 255, 0.18);
+    border-color: var(--accent);
+    color: #c9daff;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  input[type="number"], input[type="text"], select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.4rem 0.55rem;
+  }
+  input[type="color"] {
+    width: 28px; height: 28px; padding: 0; border: 1px solid var(--border);
+    border-radius: 6px; background: transparent; cursor: pointer;
+  }
+  label.field { display: grid; gap: 0.3rem; font-size: 0.78rem; color: var(--muted); }
+  .row { display: flex; gap: 0.5rem; align-items: center; }
+  .row > * { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .chips button { padding: 0.35rem 0.65rem; font-size: 0.82rem; }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto auto;
+    height: 100%;
+    max-height: 100dvh;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.8rem 1.15rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  header h1 { font-size: 1.02rem; font-weight: 650; letter-spacing: -0.02em; }
+  header h1 span { color: var(--muted); font-weight: 500; margin-left: 0.4rem; font-size: 0.82rem; }
+  header .actions { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+
+  main {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    min-height: 0;
+  }
+  @media (max-width: 900px) {
+    html, body { height: auto; min-height: 100%; }
+    body { overflow: auto; }
+    .app { height: auto; min-height: 100dvh; max-height: none; grid-template-rows: auto auto auto auto; }
+    main { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: auto; }
+    .stage { min-height: 58dvh; }
+    .drop { min-height: 40dvh; }
+    .previews { min-height: 52dvh; }
+    aside { border-left: none !important; border-top: 1px solid var(--border); max-height: none; overflow: visible; }
+    footer { position: sticky; bottom: 0; z-index: 5; }
+  }
+
+  .stage {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0.9rem;
+    gap: 0.65rem;
+  }
+  .drop {
+    flex: 1;
+    min-height: 200px;
+    border: 1.5px dashed var(--border);
+    border-radius: var(--radius);
+    background:
+      linear-gradient(45deg, var(--check1) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--check1) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--check1) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--check1) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    background-color: var(--check2);
+    display: grid;
+    place-items: center;
+    text-align: center;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .drop.over { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .drop .hint strong { display: block; color: var(--text); font-size: 1.02rem; margin-bottom: 0.3rem; }
+  .previews {
+    display: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+    flex: 1;
+    min-height: 0;
+  }
+  .previews.on { display: grid; }
+  .previews.paint-layout { grid-template-columns: 1fr 1fr 1.05fr; }
+  @media (max-width: 1100px) {
+    .previews.paint-layout { grid-template-columns: 1fr 1fr; }
+    .previews.paint-layout .paint-pane { grid-column: 1 / -1; }
+  }
+  /* Pixel editor: never shrink cells — parent scrolls */
+  #paintView {
+    display: block !important;
+    place-items: unset !important;
+    align-content: start;
+    justify-content: start;
+    overflow: auto !important;
+    padding: 0.5rem !important;
+  }
+  #paintView .paint-wrap {
+    position: relative;
+    display: inline-block;
+    cursor: crosshair;
+    touch-action: none;
+    border: 1px solid var(--border);
+    background: #0a0c10;
+    max-width: none;
+    flex-shrink: 0;
+  }
+  #paintView .paint-wrap canvas {
+    display: block;
+    image-rendering: pixelated;
+    max-width: none !important;
+    max-height: none !important;
+  }
+  #paintView .paint-wrap .grid-overlay {
+    pointer-events: none;
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.18) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.18) 1px, transparent 1px);
+    background-size: var(--cell, 12px) var(--cell, 12px);
+  }
+  .film .shot {
+    cursor: pointer; border-width: 2px;
+    position: relative;
+  }
+  .film .shot.active { border-color: var(--accent); }
+  .film .shot .del {
+    position: absolute; top: 1px; right: 1px;
+    width: 16px; height: 16px; padding: 0;
+    border: none; border-radius: 3px;
+    background: rgba(0,0,0,0.65); color: #ff8a95;
+    font-size: 11px; line-height: 16px; text-align: center;
+    z-index: 2;
+  }
+  .film .shot .del:hover { background: #c43b4a; color: #fff; }
+  .pane {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .pane .bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    background: var(--panel2);
+  }
+  .pane .view {
+    flex: 1;
+    min-height: 160px;
+    display: grid;
+    place-items: center;
+    padding: 0.65rem;
+    background:
+      linear-gradient(45deg, var(--check1) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--check1) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--check1) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--check1) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    background-color: var(--check2);
+    overflow: auto;
+  }
+  .pane .view img, .pane .view canvas {
+    max-width: 100%;
+    max-height: 100%;
+  }
+  #paintView canvas {
+    max-width: none !important;
+    max-height: none !important;
+  }
+  .pane .view.pixel img, .pane .view.pixel canvas { image-rendering: pixelated; }
+
+  .film {
+    display: none;
+    gap: 0.4rem;
+    padding: 0.5rem 0.9rem;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    overflow-x: auto;
+  }
+  .film.on { display: flex; }
+  .film .shot {
+    flex: 0 0 auto;
+    width: 52px;
+    height: 52px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--check2);
+    position: relative;
+  }
+  .film .shot canvas, .film .shot img {
+    width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated;
+  }
+  .film .shot span {
+    position: absolute; left: 2px; bottom: 1px;
+    font-size: 9px; color: #fff; text-shadow: 0 0 2px #000;
+    font-family: var(--mono);
+  }
+
+  aside {
+    border-left: 1px solid var(--border);
+    background: var(--panel);
+    overflow: auto;
+    padding: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+  aside h2 {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 0.1rem;
+  }
+  .block { display: grid; gap: 0.55rem; }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.88rem;
+    color: var(--text);
+  }
+  .check input { accent-color: var(--accent); width: 0.95rem; height: 0.95rem; }
+  .note { font-size: 0.74rem; color: var(--muted); line-height: 1.35; }
+
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+  }
+  .swatches button {
+    aspect-ratio: 1;
+    padding: 0;
+    border-radius: 4px;
+    border: 1px solid #0006;
+    position: relative;
+  }
+  .swatches button.sel {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .swatch-edit {
+    display: none;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .swatch-edit.on { display: flex; }
+
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem 1.1rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.55rem 1.15rem;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    font-size: 0.78rem;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  footer .ok { color: var(--accent2); }
+  footer .bad { color: var(--danger); }
+  #fileIn { display: none; }
+
+  /* THE BORING ART — acid green finish */
+  body { background: var(--bg); }
+  header { background: #0e100d; border-bottom-color: #30372a; }
+  header h1 { text-transform: uppercase; letter-spacing: .08em; font-weight: 800; }
+  header h1 span { display: block; margin: .12rem 0 0; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
+  button { border-radius: 6px; border-color: #353b2e; background: #191c16; }
+  button:hover { background: #24291e; border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #080a06; font-weight: 800; border-color: var(--accent); }
+  button.primary:hover { background: #dcff63; }
+  button.active { background: var(--accent); border-color: var(--accent); color: #080a06; font-weight: 750; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type="range"] { accent-color: var(--accent); }
+  .chips button { text-transform: uppercase; letter-spacing: .04em; font-size: .74rem; }
+  .bar { border-bottom-color: #33382d; }
+  .drop { border-color: #414936; }
+  .drop.over { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .swatches button.sel { outline-color: var(--accent); }
+  footer { border-top-color: #30372a; }
+  footer .ok { color: var(--accent); }
+  aside { background: #0e100d; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Saveframe <span>The Boring Art · Save for Web</span></h1>
+    <div class="actions">
+      <button type="button" id="btnSample" class="ghost">Try sample</button>
+      <button type="button" id="btnOpen">Open image…</button>
+      <button type="button" id="btnSave" class="primary" disabled>Save</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="drop" id="drop" tabindex="0">
+        <div class="hint">
+          <strong>Drop an image here</strong>
+          PNG, JPEG, WebP, or GIF · or click to browse
+        </div>
+      </div>
+      <div class="previews" id="previews">
+        <div class="pane">
+          <div class="bar"><span>Original</span><span id="origMeta">—</span></div>
+          <div class="view" id="origView"></div>
+        </div>
+        <div class="pane">
+          <div class="bar"><span>Optimized</span><span id="optMeta">—</span></div>
+          <div class="view" id="optView"></div>
+        </div>
+        <div class="pane paint-pane" id="paintPane" hidden>
+          <div class="bar">
+            <span>Pixel grid · frame #<span id="paintFrameLabel">1</span></span>
+            <span id="paintHint">place pixel</span>
+          </div>
+          <div class="view" id="paintView"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="block">
+        <h2>Size</h2>
+        <div class="row">
+          <label class="field">Width
+            <input type="number" id="w" min="1" max="4096" value="90" />
+          </label>
+          <label class="field">Height
+            <input type="number" id="h" min="1" max="4096" value="90" />
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="lock" checked /> Lock aspect ratio</label>
+        <button type="button" id="btnFit" class="ghost">Fit to original</button>
+      </div>
+
+      <div class="block">
+        <h2>Format</h2>
+        <div class="chips" id="fmtChips">
+          <button type="button" data-fmt="jpeg">JPEG</button>
+          <button type="button" data-fmt="png">PNG</button>
+          <button type="button" data-fmt="webp">WebP</button>
+          <button type="button" data-fmt="gif" class="active">GIF</button>
+          <button type="button" data-fmt="svg">SVG</button>
+        </div>
+      </div>
+
+      <div class="block" id="qBlock" hidden>
+        <h2>Quality <span id="qVal">80</span></h2>
+        <input type="range" id="quality" min="1" max="100" value="80" />
+      </div>
+
+      <div class="block" id="svgBlock" hidden>
+        <h2>SVG mode</h2>
+        <div class="chips" id="svgChips">
+          <button type="button" data-svg="sprite" class="active">Compact sprite</button>
+          <button type="button" data-svg="pixel">Pixel vectors</button>
+          <button type="button" data-svg="embed">Embedded</button>
+        </div>
+        <div class="note">Compact sprite = filmstrip PNG + SMIL (tiny, like SVG Animation Creator). Pixel vectors = pure paths. Embedded = one PNG.</div>
+      </div>
+
+      <div class="block" id="ditherBlock">
+        <h2>Dither</h2>
+        <div class="chips" id="ditherChips">
+          <button type="button" data-dither="diffusion">Diffusion</button>
+          <button type="button" data-dither="dither">Dither</button>
+          <button type="button" data-dither="pixel" class="active">Pixel</button>
+          <button type="button" data-dither="noise">Noise</button>
+        </div>
+        <div class="note" id="ditherNote">Pixel · no dithering. Clean, solid colour blocks.</div>
+      </div>
+
+
+      <div class="block" id="colorModeBlock">
+        <h2>Color mode</h2>
+        <div class="chips" id="colorModeChips">
+          <button type="button" data-color-mode="color" class="active">Color</button>
+          <button type="button" data-color-mode="grayscale">Grayscale</button>
+          <button type="button" data-color-mode="bw">Black &amp; White</button>
+        </div>
+        <div class="note" id="colorModeNote">Color · preserve the original colors.</div>
+      </div>
+
+
+      <div class="block" id="paletteBlock">
+        <h2>Palette · <span id="colorsVal">16</span> colors</h2>
+        <input type="range" id="colors" min="2" max="256" value="16" />
+        <div class="note">Fewer colors = smaller GIF / cleaner pixel art (Photoshop often uses very few).</div>
+        <div class="note">Click a swatch, then change the color — it updates live (no extra button).</div>
+        <div class="swatches" id="swatches"></div>
+        <div class="swatch-edit" id="swatchEdit">
+          <input type="color" id="swatchColor" value="#00ff2a" />
+          <span class="note" id="swatchLabel">—</span>
+          <button type="button" id="btnResetPalette" class="ghost">Reset palette</button>
+        </div>
+      </div>
+
+      <div class="block" id="paintBlock" hidden>
+        <h2>Pixel editor</h2>
+        <label class="check"><input type="checkbox" id="paintMode" /> Enable pixel grid</label>
+        <div id="paintTools" hidden>
+          <div class="chips" id="toolChips">
+            <button type="button" data-tool="draw" class="active">Place</button>
+            <button type="button" data-tool="erase">Erase</button>
+          </div>
+          <label class="field">Pixel color
+            <input type="color" id="brushColor" value="#00ff2a" />
+          </label>
+          <label class="field">Cell size <span id="gridZoomVal">12</span>px
+            <input type="range" id="gridZoom" min="6" max="32" value="12" />
+          </label>
+          <div class="note" id="gridSizeNote">Grid matches the imported frame size (e.g. 90×90 → 90×90 cells). Each cell is one pixel.</div>
+          <div class="row">
+            <button type="button" id="btnClearFrame" class="ghost">Clear pixels</button>
+            <button type="button" id="btnDeleteFrame" class="ghost">Delete frame</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="block" id="animBlock" hidden>
+        <h2>Animation</h2>
+        <label class="check"><input type="checkbox" id="keepAnim" checked /> Keep all frames</label>
+        <label class="check"><input type="checkbox" id="syncDelay" checked /> Uniform frame delay</label>
+        <label class="field">Delay (1/100 s)
+          <input type="number" id="uniformDelay" min="1" max="500" value="10" />
+        </label>
+        <div class="note" id="delayHint">100 ms per frame</div>
+        <div id="perFrameDelays" hidden></div>
+        <label class="check"><input type="checkbox" id="loopForever" checked /> Loop forever</label>
+        <label class="field" id="loopCountField" hidden>Repeat count
+          <input type="number" id="loopCount" min="1" max="999" value="1" />
+        </label>
+        <button type="button" id="btnResetTiming" class="ghost">Reset timing to source</button>
+        <button type="button" id="btnDeleteFrame2" class="ghost">Delete selected frame</button>
+        <div class="note">Or click × on a frame in the strip below.</div>
+      </div>
+
+      <div class="block">
+        <h2>Options</h2>
+        <label class="check"><input type="checkbox" id="pixelScale" checked /> Nearest-neighbor scale (pixel art)</label>
+        <p class="note">On = hard pixels like Photoshop Save for Web. Off = smooth scale for photos.</p>
+      </div>
+    </aside>
+  </main>
+
+  <div class="film" id="film"></div>
+
+  <footer>
+    <div id="status">Open an image to start.</div>
+    <div id="savings"></div>
+  </footer>
+</div>
+<input type="file" id="fileIn" accept="image/*,.gif,.png,.jpg,.jpeg,.webp" />
+
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const drop = $("#drop");
+const previews = $("#previews");
+const origView = $("#origView");
+const optView = $("#optView");
+const fileIn = $("#fileIn");
+const statusEl = $("#status");
+const savingsEl = $("#savings");
+const film = $("#film");
+
+const state = {
+  name: "image",
+  srcBytes: 0,
+  naturalW: 0,
+  naturalH: 0,
+  bitmap: null,
+  frames: null, // [{delayMs, imageData}]
+  sourceDelays: [],
+  aspect: 1,
+  format: "gif",
+  dither: "pixel",
+  colorMode: "color",
+  svgMode: "sprite",
+  objectUrl: null,
+  lastBlob: null,
+  lastExt: "gif",
+  palette: null, // [[r,g,b], ...] editable
+  basePalette: null, // palette snapshot before user edits (for stable recolor)
+  paletteLocked: false, // true after user edits until colors count changes
+  selectedSwatch: -1,
+  paintTool: "draw",
+  editFrame: 0,
+  paintCanvas: null,
+  painting: false,
+};
+
+function fmtBytes(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(2) + " KB";
+  return (n / (1024 * 1024)).toFixed(2) + " MB";
+}
+function baseName(name) {
+  return (name || "image").replace(/\.[^.]+$/, "") || "image";
+}
+function setStatus(t) { statusEl.textContent = t; }
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function hex(r, g, b) {
+  return "#" + [r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+function hexToRgb(h) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(h);
+  if (!m) return [0, 0, 0];
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/* —— quantize (median cut) —— */
+function quantize(imageData, maxColors) {
+  const { data, width, height } = imageData;
+  const pixels = [];
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 16) continue;
+    pixels.push([data[i], data[i + 1], data[i + 2]]);
+  }
+  if (!pixels.length) {
+    return { imageData, palette: [[0, 0, 0]] };
+  }
+  function channelRange(list, ch) {
+    let min = 255, max = 0;
+    for (const p of list) {
+      if (p[ch] < min) min = p[ch];
+      if (p[ch] > max) max = p[ch];
+    }
+    return max - min;
+  }
+  function split(list) {
+    let ch = 0, best = -1;
+    for (let c = 0; c < 3; c++) {
+      const r = channelRange(list, c);
+      if (r > best) { best = r; ch = c; }
+    }
+    list.sort((a, b) => a[ch] - b[ch]);
+    const mid = (list.length / 2) | 0;
+    return [list.slice(0, mid), list.slice(mid)];
+  }
+  function avg(list) {
+    let r = 0, g = 0, b = 0;
+    for (const p of list) { r += p[0]; g += p[1]; b += p[2]; }
+    const n = list.length || 1;
+    return [(r / n) | 0, (g / n) | 0, (b / n) | 0];
+  }
+  let buckets = [pixels];
+  while (buckets.length < maxColors) {
+    let idx = 0, score = -1;
+    for (let i = 0; i < buckets.length; i++) {
+      if (buckets[i].length < 2) continue;
+      const s = channelRange(buckets[i], 0) + channelRange(buckets[i], 1) + channelRange(buckets[i], 2);
+      if (s > score) { score = s; idx = i; }
+    }
+    if (score <= 0) break;
+    const [a, b] = split(buckets[idx]);
+    buckets.splice(idx, 1, a, b);
+  }
+  const palette = buckets.map(avg);
+  function nearest(r, g, b) {
+    let best = 0, dmin = Infinity;
+    for (let i = 0; i < palette.length; i++) {
+      const p = palette[i];
+      const d = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2;
+      if (d < dmin) { dmin = d; best = i; }
+    }
+    return best;
+  }
+  const out = new ImageData(width, height);
+  const od = out.data;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 16) {
+      od[i] = od[i + 1] = od[i + 2] = 0;
+      od[i + 3] = 0;
+      continue;
+    }
+    const p = palette[nearest(data[i], data[i + 1], data[i + 2])];
+    od[i] = p[0]; od[i + 1] = p[1]; od[i + 2] = p[2]; od[i + 3] = 255;
+  }
+  return { imageData: out, palette };
+}
+
+function applyPaletteToImageData(imageData, palette) {
+  const { data, width, height } = imageData;
+  const out = new ImageData(width, height);
+  const od = out.data;
+  function nearest(r, g, b) {
+    let best = 0, dmin = Infinity;
+    for (let i = 0; i < palette.length; i++) {
+      const p = palette[i];
+      const d = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2;
+      if (d < dmin) { dmin = d; best = i; }
+    }
+    return best;
+  }
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 16) {
+      od[i] = od[i + 1] = od[i + 2] = 0;
+      od[i + 3] = 0;
+      continue;
+    }
+    const p = palette[nearest(data[i], data[i + 1], data[i + 2])];
+    od[i] = p[0]; od[i + 1] = p[1]; od[i + 2] = p[2]; od[i + 3] = 255;
+  }
+  return out;
+}
+
+/** Map each pixel to its index in oldPalette, then paint newPalette[index] — makes Replace color stick. */
+function recolorWithPalette(imageData, oldPalette, newPalette) {
+  if (!oldPalette || !newPalette || !oldPalette.length) {
+    return applyPaletteToImageData(imageData, newPalette);
+  }
+  const { data, width, height } = imageData;
+  const out = new ImageData(width, height);
+  const od = out.data;
+  function nearestIdx(r, g, b, pal) {
+    let best = 0, dmin = Infinity;
+    for (let i = 0; i < pal.length; i++) {
+      const p = pal[i];
+      const d = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2;
+      if (d < dmin) { dmin = d; best = i; }
+    }
+    return best;
+  }
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 16) {
+      od[i] = od[i + 1] = od[i + 2] = 0;
+      od[i + 3] = 0;
+      continue;
+    }
+    const idx = nearestIdx(data[i], data[i + 1], data[i + 2], oldPalette);
+    const p = newPalette[Math.min(idx, newPalette.length - 1)];
+    od[i] = p[0]; od[i + 1] = p[1]; od[i + 2] = p[2]; od[i + 3] = 255;
+  }
+  return out;
+}
+
+/**
+ * Compact pixel → SVG paths (shshaw-style):
+ * - skip transparent + pure black (icons sit on clear SVG bg → huge savings)
+ * - merge horizontal runs, then stack into taller rects
+ * - one <path> per color, tight M/h/v/H commands
+ */
+function imageDataToSvgPaths(imageData, opts = {}) {
+  const skipBlack = opts.skipBlack !== false;
+  const { data, width, height } = imageData;
+  // colorKey(int) → list of unit-height runs {x,y,w}
+  const byColor = new Map();
+
+  for (let y = 0; y < height; y++) {
+    let x = 0;
+    while (x < width) {
+      const i = (y * width + x) * 4;
+      const a = data[i + 3];
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (a < 16 || (skipBlack && r + g + b === 0)) { x++; continue; }
+      const key = (r << 16) | (g << 8) | b;
+      let x2 = x + 1;
+      while (x2 < width) {
+        const j = (y * width + x2) * 4;
+        if (data[j + 3] < 16) break;
+        const r2 = data[j], g2 = data[j + 1], b2 = data[j + 2];
+        if (skipBlack && r2 + g2 + b2 === 0) break;
+        if (((r2 << 16) | (g2 << 8) | b2) !== key) break;
+        x2++;
+      }
+      let list = byColor.get(key);
+      if (!list) { list = []; byColor.set(key, list); }
+      list.push({ x, y, w: x2 - x, h: 1 });
+      x = x2;
+    }
+  }
+
+  // Vertical merge: stack runs with same x,w on consecutive rows
+  for (const [, runs] of byColor) {
+    runs.sort((a, b) => a.x - b.x || a.y - b.y);
+    for (let i = 0; i < runs.length; i++) {
+      const a = runs[i];
+      if (!a) continue;
+      for (let j = i + 1; j < runs.length; j++) {
+        const b = runs[j];
+        if (!b) continue;
+        if (b.x === a.x && b.w === a.w && b.y === a.y + a.h) {
+          a.h += b.h;
+          runs[j] = null;
+        }
+      }
+    }
+  }
+
+  let paths = "";
+  for (const [key, runs] of byColor) {
+    const r = (key >> 16) & 255, g = (key >> 8) & 255, b = key & 255;
+    let d = "";
+    for (const run of runs) {
+      if (!run) continue;
+      // compact rect path: M x y h w v h H x z  (H = absolute horizontal)
+      if (run.h === 1) d += `M${run.x} ${run.y}h${run.w}v1H${run.x}z`;
+      else d += `M${run.x} ${run.y}h${run.w}v${run.h}H${run.x}z`;
+    }
+    if (d) paths += `<path fill="${hex(r, g, b)}" d="${d}"/>`;
+  }
+  return paths;
+}
+
+function wrapSvg(w, h, body, extra = "") {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${extra}${body}</svg>`;
+}
+
+/** Animated SVG: one group per frame, compact stepped CSS, no black fill bloat */
+function frameCss(frames, w, h) {
+  const n = frames.length;
+  const delays = frames.map((f) => Math.max(f.delay || 100, 20));
+  const total = delays.reduce((s, d) => s + d, 0);
+
+  let style = `<style>`;
+  let t = 0;
+  for (let i = 0; i < n; i++) {
+    const start = (t / total) * 100;
+    t += delays[i];
+    const end = (t / total) * 100;
+    style += `.f${i}{animation:a${i} ${total}ms steps(1) infinite}`;
+    style += `@keyframes a${i}{0%,${start.toFixed(2)}%{opacity:0}${start.toFixed(2)}%,${end.toFixed(2)}%{opacity:1}${end.toFixed(2)}%,100%{opacity:0}}`;
+  }
+  style += `</style>`;
+
+  let groups = "";
+  for (let i = 0; i < n; i++) {
+    const body = imageDataToSvgPaths(frames[i].imageData, { skipBlack: true });
+    groups += `<g class="f${i}"${i === 0 ? "" : ' style="opacity:0"'}>${body}</g>`;
+  }
+  return wrapSvg(w, h, groups, style);
+}
+
+/**
+ * SVG Animation Creator style: all frames on a PNG sprite sheet,
+ * SMIL <animate> pans x/y. Much smaller than path-per-frame for animation.
+ */
+function framesToSpriteSvg(frames, w, h) {
+  const n = frames.length;
+  const cols = Math.min(n, Math.max(1, Math.ceil(Math.sqrt(n))));
+  const rows = Math.ceil(n / cols);
+  const sheet = document.createElement("canvas");
+  sheet.width = cols * w;
+  sheet.height = rows * h;
+  const ctx = sheet.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, sheet.width, sheet.height);
+
+  const delays = [];
+  const positions = [];
+  for (let i = 0; i < n; i++) {
+    const id = frames[i].imageData;
+    const tmp = document.createElement("canvas");
+    tmp.width = id.width;
+    tmp.height = id.height;
+    tmp.getContext("2d").putImageData(id, 0, 0);
+    const x = (i % cols) * w;
+    const y = Math.floor(i / cols) * h;
+    ctx.drawImage(tmp, 0, 0, id.width, id.height, x, y, w, h);
+    delays.push(Math.max(20, frames[i].delay || 100));
+    positions.push({ x, y });
+  }
+
+  // Prefer PNG data URL (compact for pixel art)
+  const png = sheet.toDataURL("image/png");
+  const totalMs = delays.reduce((s, d) => s + d, 0);
+  const totalDuration = Math.max(0.05, totalMs / 1000);
+
+  let elapsed = 0;
+  const keyTimes = ["0"];
+  for (const d of delays) {
+    elapsed += d / 1000;
+    keyTimes.push(Math.min(1, elapsed / totalDuration).toFixed(6));
+  }
+  // close the loop back to first frame
+  const xValues = positions.map((p) => -p.x).concat(-positions[0].x).join(";");
+  const yValues = positions.map((p) => -p.y).concat(-positions[0].y).join(";");
+  const kt = keyTimes.join(";");
+  const dur = totalDuration.toFixed(3);
+  const pixelStyle = "image-rendering:pixelated;image-rendering:crisp-edges";
+
+  // Single-frame: no animation tags
+  if (n === 1) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges"><image href="${png}" width="${w}" height="${h}" style="${pixelStyle}"/></svg>`;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" overflow="hidden" shape-rendering="crispEdges"><defs><clipPath id="c"><rect width="${w}" height="${h}"/></clipPath></defs><g clip-path="url(#c)"><image href="${png}" width="${sheet.width}" height="${sheet.height}" style="${pixelStyle}"><animate attributeName="x" values="${xValues}" keyTimes="${kt}" dur="${dur}s" calcMode="discrete" repeatCount="indefinite"/><animate attributeName="y" values="${yValues}" keyTimes="${kt}" dur="${dur}s" calcMode="discrete" repeatCount="indefinite"/></image></g></svg>`;
+}
+
+function drawImageData(imageData, pixelScale) {
+  const c = document.createElement("canvas");
+  c.width = imageData.width;
+  c.height = imageData.height;
+  c.getContext("2d").putImageData(imageData, 0, 0);
+  if (pixelScale) c.style.imageRendering = "pixelated";
+  return c;
+}
+
+/** True nearest-neighbor */
+function scaleImageData(src, w, h, pixelScale) {
+  if (src.width === w && src.height === h) {
+    return new ImageData(new Uint8ClampedArray(src.data), w, h);
+  }
+  if (!pixelScale) {
+    const c = document.createElement("canvas");
+    c.width = src.width;
+    c.height = src.height;
+    c.getContext("2d").putImageData(src, 0, 0);
+    const out = document.createElement("canvas");
+    out.width = w;
+    out.height = h;
+    const ctx = out.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(c, 0, 0, w, h);
+    return ctx.getImageData(0, 0, w, h);
+  }
+  const out = new ImageData(w, h);
+  const s = src.data;
+  const d = out.data;
+  const sw = src.width;
+  const sh = src.height;
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(sh - 1, Math.floor((y * sh) / h));
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(sw - 1, Math.floor((x * sw) / w));
+      const si = (sy * sw + sx) * 4;
+      const di = (y * w + x) * 4;
+      d[di] = s[si];
+      d[di + 1] = s[si + 1];
+      d[di + 2] = s[si + 2];
+      d[di + 3] = s[si + 3];
+    }
+  }
+  return out;
+}
+
+function crushDark(imageData, thr = 18) {
+  const d = imageData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 16 || d[i] + d[i + 1] + d[i + 2] <= thr) {
+      d[i] = d[i + 1] = d[i + 2] = 0;
+      d[i + 3] = 255;
+    } else {
+      d[i + 3] = 255;
+    }
+  }
+  return imageData;
+}
+
+async function loadGifFrames(arrayBuffer) {
+  const { parseGIF, decompressFrames } = await import("https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/+esm");
+  const gif = parseGIF(arrayBuffer);
+  const raw = decompressFrames(gif, true);
+  const w = gif.lsd.width;
+  const h = gif.lsd.height;
+  const frames = [];
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.clearRect(0, 0, w, h);
+
+  for (const fr of raw) {
+    const { dims, patch, delay, disposalType } = fr;
+    let saved = null;
+    if (disposalType === 3) saved = ctx.getImageData(0, 0, w, h);
+
+    const tmp = new ImageData(dims.width, dims.height);
+    tmp.data.set(patch);
+    const off = document.createElement("canvas");
+    off.width = dims.width;
+    off.height = dims.height;
+    off.getContext("2d").putImageData(tmp, 0, 0);
+    ctx.drawImage(off, dims.left, dims.top);
+
+    const copy = ctx.getImageData(0, 0, w, h);
+    const delayMs = (delay > 0 ? delay : 10) * 10;
+    frames.push({ delayMs, imageData: copy });
+
+    if (disposalType === 2) {
+      ctx.clearRect(dims.left, dims.top, dims.width, dims.height);
+    } else if (disposalType === 3 && saved) {
+      ctx.putImageData(saved, 0, 0);
+    }
+  }
+  return { width: w, height: h, frames };
+}
+
+function applyColorMode(imageData, mode) {
+  if (mode === "color") return imageData;
+  const out = new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height);
+  const d = out.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const gray = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    const v = mode === "bw" ? (gray >= 128 ? 255 : 0) : gray;
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  return out;
+}
+function nearestPaletteIndex(r, g, b, palette) {
+  let best = 0, min = Infinity;
+  for (let k = 0; k < palette.length; k++) {
+    const c = palette[k], dist = (c[0]-r)**2 + (c[1]-g)**2 + (c[2]-b)**2;
+    if (dist < min) { min = dist; best = k; }
+  }
+  return best;
+}
+function ditherToPalette(imageData, palette, mode) {
+  const { width, height, data } = imageData;
+  const out = new Uint8Array(width * height);
+  if (mode === "pixel") {
+    for (let p=0,j=0;p<out.length;p++,j+=4) out[p] = nearestPaletteIndex(data[j],data[j+1],data[j+2],palette);
+    return out;
+  }
+  if (mode === "diffusion") {
+    const work = new Float32Array(width * height * 3);
+    for (let p=0,j=0;p<width*height;p++,j+=4) { work[p*3]=data[j];work[p*3+1]=data[j+1];work[p*3+2]=data[j+2]; }
+    for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+      const p=y*width+x, q=p*3, r=work[q],g=work[q+1],b=work[q+2], idx=nearestPaletteIndex(r,g,b,palette), c=palette[idx]; out[p]=idx;
+      const er=r-c[0],eg=g-c[1],eb=b-c[2];
+      const spread=(xx,yy,f)=>{if(xx<0||xx>=width||yy<0||yy>=height)return;const z=(yy*width+xx)*3;work[z]+=er*f;work[z+1]+=eg*f;work[z+2]+=eb*f;};
+      spread(x+1,y,7/16);spread(x-1,y+1,3/16);spread(x,y+1,5/16);spread(x+1,y+1,1/16);
+    }
+    return out;
+  }
+  const bayer=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+  let seed=0x12345678;
+  const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+    const p=y*width+x,j=p*4;
+    const amt=mode==="dither" ? ((bayer[y%4][x%4]/16)-0.5)*36 : (rand()-0.5)*48;
+    out[p]=nearestPaletteIndex(Math.max(0,Math.min(255,data[j]+amt)),Math.max(0,Math.min(255,data[j+1]+amt)),Math.max(0,Math.min(255,data[j+2]+amt)),palette);
+  }
+  return out;
+}
+
+function indexedToImageData(indices, palette, width, height, original) {
+  const out = new ImageData(width,height), d=out.data;
+  for(let p=0,j=0;p<indices.length;p++,j+=4){const c=palette[indices[p]]||[0,0,0];d[j]=c[0];d[j+1]=c[1];d[j+2]=c[2];d[j+3]=original?.data[j+3]??255;}
+  return out;
+}
+
+async function encodeGif(frames, w, h, opts) {
+  const mod = await import("https://cdn.jsdelivr.net/npm/gifenc@1.0.3/+esm");
+  const GIFEncoder = mod.GIFEncoder || mod.default;
+  const gq = mod.quantize;
+  const applyPalette = mod.applyPalette;
+  if (typeof GIFEncoder !== "function") {
+    throw new Error("GIF encoder failed to load");
+  }
+
+  const nColors = Math.max(2, Math.min(256, opts.colors | 0));
+  const transparent = !!opts.transparent;
+  const dispose = opts.dispose | 0;
+  const repeat = opts.loopForever ? 0 : Math.max(1, opts.loopCount | 0);
+
+  // Build / use palette
+  let palette = opts.palette;
+  if (!palette || !palette.length) {
+    // sample all frames for global palette
+    const total = frames.reduce((a, f) => a + f.imageData.data.length, 0);
+    const combined = new Uint8ClampedArray(total);
+    let off = 0;
+    for (const f of frames) {
+      combined.set(f.imageData.data, off);
+      off += f.imageData.data.length;
+    }
+    palette = gq(combined, nColors);
+  }
+  // gifenc wants [r,g,b] entries
+  palette = palette.map((p) => [p[0] | 0, p[1] | 0, p[2] | 0]);
+
+  let transparentIndex = -1;
+  if (transparent) {
+    // prefer pure black as transparent if present, else add
+    transparentIndex = palette.findIndex((p) => p[0] === 0 && p[1] === 0 && p[2] === 0);
+    if (transparentIndex < 0) {
+      if (palette.length < 256) {
+        palette.push([0, 0, 0]);
+        transparentIndex = palette.length - 1;
+      } else {
+        transparentIndex = 0;
+        palette[0] = [0, 0, 0];
+      }
+    }
+  }
+
+  const gif = GIFEncoder();
+  for (let i = 0; i < frames.length; i++) {
+    const sourceImage = applyColorMode(frames[i].imageData, opts.colorMode || "color");
+    const rgba = sourceImage.data;
+    // All four modes map against the same palette; diffusion and ordered/noise
+    // alter pixel values before palette matching, while Pixel maps directly.
+    let index = ditherToPalette(sourceImage, palette, opts.dither || "pixel");
+    if (transparent && transparentIndex >= 0) {
+      for (let j = 0; j < rgba.length; j += 4) {
+        if (rgba[j + 3] < 128 || (rgba[j] + rgba[j + 1] + rgba[j + 2] === 0)) {
+          index[j / 4] = transparentIndex;
+        }
+      }
+    }
+    gif.writeFrame(index, w, h, {
+      palette,
+      delay: Math.max(20, frames[i].delay || 100),
+      repeat: i === 0 ? repeat : undefined,
+      transparent: transparent && transparentIndex >= 0,
+      transparentIndex: transparent && transparentIndex >= 0 ? transparentIndex : 0,
+      dispose,
+    });
+  }
+  gif.finish();
+  return { blob: new Blob([gif.bytes()], { type: "image/gif" }), palette };
+}
+
+function bitmapToImageData() {
+  const bw = state.bitmap.naturalWidth || state.bitmap.width;
+  const bh = state.bitmap.naturalHeight || state.bitmap.height;
+  const c = document.createElement("canvas");
+  c.width = bw;
+  c.height = bh;
+  c.getContext("2d").drawImage(state.bitmap, 0, 0);
+  return c.getContext("2d").getImageData(0, 0, bw, bh);
+}
+
+function effectiveDelaysMs(n) {
+  const sync = $("#syncDelay").checked;
+  const uniform = Math.max(1, +$("#uniformDelay").value || 10) * 10;
+  if (sync) return Array.from({ length: n }, () => uniform);
+  const inputs = [...document.querySelectorAll("#perFrameDelays input")];
+  if (!inputs.length) return state.sourceDelays.slice(0, n).map((d) => d || 100);
+  return inputs.map((inp, i) => Math.max(10, (+inp.value || 10) * 10));
+}
+
+function getScaledFrames(w, h, pixelScale, keepAnim) {
+  if (state.frames) {
+    const list = keepAnim ? state.frames : [state.frames[0]];
+    const delays = effectiveDelaysMs(list.length);
+    return list.map((f, i) => {
+      let id = scaleImageData(f.imageData, w, h, pixelScale);
+      if (pixelScale) id = crushDark(id);
+      return { delay: delays[i] || f.delayMs || 100, imageData: id };
+    });
+  }
+  let id = scaleImageData(bitmapToImageData(), w, h, pixelScale);
+  if (pixelScale) id = crushDark(id);
+  return [{ delay: 100, imageData: id }];
+}
+
+function renderSwatches(palette) {
+  const box = $("#swatches");
+  box.innerHTML = "";
+  if (!palette || !palette.length) return;
+  palette.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.title = hex(p[0], p[1], p[2]);
+    b.style.background = hex(p[0], p[1], p[2]);
+    if (i === state.selectedSwatch) b.classList.add("sel");
+    b.onclick = () => {
+      state.selectedSwatch = i;
+      $("#swatchColor").value = hex(p[0], p[1], p[2]);
+      $("#swatchLabel").textContent = hex(p[0], p[1], p[2]);
+      $("#swatchEdit").classList.add("on");
+      renderSwatches(state.palette);
+    };
+    box.appendChild(b);
+  });
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] || "");
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+
+async function process() {
+  if (!state.bitmap && !state.frames) return;
+  const w = Math.max(1, Math.min(4096, +$("#w").value || 1));
+  const h = Math.max(1, Math.min(4096, +$("#h").value || 1));
+  const quality = (+$("#quality").value || 80) / 100;
+  const pixelScale = $("#pixelScale").checked;
+  const keepAnim = $("#keepAnim").checked;
+  const colors = +$("#colors").value || 16;
+  const format = state.format;
+  const svgMode = state.svgMode;
+
+  $("#btnSave").disabled = true;
+  setStatus("Processing…");
+
+  try {
+    let previewNode;
+    let blob;
+    let ext;
+    let note = "";
+
+    if (format === "gif") {
+      let frames = getScaledFrames(w, h, pixelScale, keepAnim).map(f => ({...f, imageData: applyColorMode(f.imageData, state.colorMode)}));
+      // Recolor using base→edited palette so Replace color is visible
+      if (state.paletteLocked && state.palette) {
+        const base = state.basePalette || state.palette;
+        frames = frames.map((f) => ({
+          delay: f.delay,
+          imageData: recolorWithPalette(f.imageData, base, state.palette),
+        }));
+      }
+      const result = await encodeGif(frames, w, h, {
+        colors,
+        palette: state.paletteLocked ? state.palette : null,
+        transparent: false,
+        dispose: 2,
+        loopForever: $("#loopForever").checked,
+        loopCount: +$("#loopCount").value || 1,
+        dither: state.dither,
+        colorMode: state.colorMode,
+      });
+      blob = result.blob;
+      if (!state.paletteLocked) {
+        state.palette = result.palette.map((p) => [p[0], p[1], p[2]]);
+        state.basePalette = state.palette.map((p) => p.slice());
+        renderSwatches(state.palette);
+      }
+      ext = "gif";
+      previewNode = Object.assign(new Image(), { src: URL.createObjectURL(blob) });
+      if (pixelScale) previewNode.style.imageRendering = "pixelated";
+      note = frames.length > 1
+        ? `${frames.length} frames · ${state.palette?.length || colors} colors`
+        : `static · ${state.palette?.length || colors} colors`;
+    } else if (format === "svg") {
+      const buildOne = (srcId, delay) => {
+        let id = scaleImageData(srcId, w, h, pixelScale);
+        if (pixelScale) id = crushDark(id);
+        id = applyColorMode(id, state.colorMode);
+        if (!state.paletteLocked && state.dither !== "pixel" && colors < 256) {
+          const qd = quantize(id, colors);
+          id = indexedToImageData(ditherToPalette(id, qd.palette, state.dither), qd.palette, w, h, id);
+        }
+        if (state.paletteLocked && state.palette) {
+          id = recolorWithPalette(id, state.basePalette || state.palette, state.palette);
+        } else if (colors < 256 && svgMode === "pixel") {
+          const q = quantize(id, colors);
+          id = q.imageData;
+          if (!state.paletteLocked) {
+            state.palette = q.palette;
+            state.basePalette = q.palette.map((p) => p.slice());
+          }
+        }
+        return { delay, imageData: id };
+      };
+
+      if (svgMode === "sprite") {
+        // SVG Animation Creator method — tiny animated SVG
+        let list;
+        if (state.frames && keepAnim && state.frames.length > 1) {
+          const delays = effectiveDelaysMs(state.frames.length);
+          list = state.frames.map((f, i) => buildOne(f.imageData, delays[i]));
+        } else {
+          const src = state.frames ? state.frames[0].imageData : bitmapToImageData();
+          list = [buildOne(src, 100)];
+        }
+        const svg = framesToSpriteSvg(list, w, h);
+        blob = new Blob([svg], { type: "image/svg+xml" });
+        ext = "svg";
+        previewNode = drawImageData(list[0].imageData, true);
+        note = list.length > 1
+          ? `sprite sheet · ${list.length} frames (compact)`
+          : "sprite · single frame";
+      } else if (svgMode === "embed") {
+        let id0 = state.frames
+          ? scaleImageData(state.frames[0].imageData, w, h, pixelScale)
+          : scaleImageData(bitmapToImageData(), w, h, pixelScale);
+        id0 = applyColorMode(id0, state.colorMode);
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d").putImageData(id0, 0, 0);
+        const pngBlob = await new Promise((res) => c.toBlob(res, "image/png"));
+        const b64 = await blobToBase64(pngBlob);
+        const svg = wrapSvg(w, h, `<image width="${w}" height="${h}" href="data:image/png;base64,${b64}"/>`);
+        blob = new Blob([svg], { type: "image/svg+xml" });
+        ext = "svg";
+        previewNode = Object.assign(new Image(), { src: URL.createObjectURL(pngBlob) });
+        if (pixelScale) previewNode.style.imageRendering = "pixelated";
+        note = "embedded PNG inside SVG";
+      } else {
+        // pure vector paths
+        if (state.frames && keepAnim && state.frames.length > 1) {
+          const delays = effectiveDelaysMs(state.frames.length);
+          const scaled = state.frames.map((f, i) => buildOne(f.imageData, delays[i]));
+          const svg = frameCss(scaled, w, h);
+          blob = new Blob([svg], { type: "image/svg+xml" });
+          ext = "svg";
+          previewNode = drawImageData(scaled[0].imageData, true);
+          note = `${scaled.length} path frames (vector)`;
+          renderSwatches(state.palette);
+        } else {
+          const src = state.frames ? state.frames[0].imageData : bitmapToImageData();
+          const one = buildOne(src, 100);
+          const svg = wrapSvg(w, h, imageDataToSvgPaths(one.imageData));
+          blob = new Blob([svg], { type: "image/svg+xml" });
+          ext = "svg";
+          previewNode = drawImageData(one.imageData, true);
+          note = "pixel paths";
+          renderSwatches(state.palette);
+        }
+      }
+    } else {
+      let id = state.frames
+        ? scaleImageData(state.frames[0].imageData, w, h, pixelScale)
+        : scaleImageData(bitmapToImageData(), w, h, pixelScale);
+      id = applyColorMode(id, state.colorMode);
+      if (state.dither !== "pixel" && colors < 256) {
+        const q = quantize(id, colors);
+        id = indexedToImageData(ditherToPalette(id, q.palette, state.dither), q.palette, w, h, id);
+      }
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const ctx = c.getContext("2d");
+      if (format === "jpeg") {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.putImageData(id, 0, 0);
+      const mime = format === "jpeg" ? "image/jpeg" : format === "webp" ? "image/webp" : "image/png";
+      blob = await new Promise((res) => c.toBlob(res, mime, quality));
+      if (!blob) blob = await new Promise((res) => c.toBlob(res, "image/png"));
+      ext = format === "jpeg" ? "jpg" : format === "webp" ? "webp" : "png";
+      previewNode = Object.assign(new Image(), { src: URL.createObjectURL(blob) });
+      if (pixelScale) previewNode.style.imageRendering = "pixelated";
+    }
+
+    state.lastBlob = blob;
+    state.lastExt = ext;
+    optView.innerHTML = "";
+    optView.classList.toggle("pixel", pixelScale || format === "svg" || format === "gif");
+    optView.appendChild(previewNode);
+    $("#optMeta").textContent = `${w}×${h} · ${fmtBytes(blob.size)}`;
+    const saved = state.srcBytes > 0 ? 100 * (1 - blob.size / state.srcBytes) : 0;
+    savingsEl.innerHTML = state.srcBytes
+      ? `Source ${fmtBytes(state.srcBytes)} → <span class="${saved > 0 ? "ok" : "bad"}">${fmtBytes(blob.size)}</span>${saved > 0 ? ` (−${saved.toFixed(0)}%)` : ""}`
+      : fmtBytes(blob.size);
+    setStatus(note ? `Ready · ${note}` : "Ready");
+    $("#btnSave").disabled = false;
+  } catch (err) {
+    console.error(err);
+    setStatus("Error: " + (err.message || err));
+  }
+}
+
+let debounceTimer;
+function scheduleProcess() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(process, 140);
+}
+
+function deleteFrameAt(index) {
+  if (!state.frames || !state.frames.length) return;
+  if (state.frames.length <= 1) {
+    setStatus("Can't delete the last frame — use Clear pixels instead.");
+    return;
+  }
+  const i = Math.max(0, Math.min(index, state.frames.length - 1));
+  state.frames.splice(i, 1);
+  if (state.sourceDelays && state.sourceDelays.length > i) {
+    state.sourceDelays.splice(i, 1);
+  }
+  if (state.editFrame >= state.frames.length) {
+    state.editFrame = state.frames.length - 1;
+  } else if (state.editFrame > i) {
+    state.editFrame -= 1;
+  }
+  state.paletteLocked = false;
+  state.basePalette = null;
+  buildPerFrameDelayUI();
+  buildFilmstrip();
+  syncAnimPanels();
+  if ($("#paintMode")?.checked) setupPaintCanvas();
+  scheduleProcess();
+  setStatus(`Deleted frame · ${state.frames.length} left`);
+}
+
+function buildFilmstrip() {
+  film.innerHTML = "";
+  const paintOn = $("#paintMode") && $("#paintMode").checked;
+  if (!state.frames || state.frames.length < 1) {
+    film.classList.remove("on");
+    return;
+  }
+  if (state.frames.length < 2 && !paintOn) {
+    film.classList.remove("on");
+    return;
+  }
+  film.classList.add("on");
+  state.frames.forEach((f, i) => {
+    const shot = document.createElement("div");
+    shot.className = "shot" + (i === state.editFrame ? " active" : "");
+    const c = document.createElement("canvas");
+    const max = 48;
+    const scale = Math.min(max / f.imageData.width, max / f.imageData.height);
+    c.width = Math.max(1, Math.round(f.imageData.width * scale));
+    c.height = Math.max(1, Math.round(f.imageData.height * scale));
+    const full = document.createElement("canvas");
+    full.width = f.imageData.width;
+    full.height = f.imageData.height;
+    full.getContext("2d").putImageData(f.imageData, 0, 0);
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(full, 0, 0, c.width, c.height);
+    shot.appendChild(c);
+    const lab = document.createElement("span");
+    lab.textContent = String(i + 1);
+    shot.appendChild(lab);
+    if (state.frames.length > 1) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "del";
+      del.title = "Delete frame " + (i + 1);
+      del.textContent = "×";
+      del.onclick = (e) => {
+        e.stopPropagation();
+        deleteFrameAt(i);
+      };
+      shot.appendChild(del);
+    }
+    shot.onclick = () => {
+      state.editFrame = i;
+      buildFilmstrip();
+      if (paintOn) setupPaintCanvas();
+    };
+    film.appendChild(shot);
+  });
+}
+
+function setupPaintCanvas() {
+  if (!state.frames || !state.frames.length) return;
+  const idx = Math.min(state.editFrame, state.frames.length - 1);
+  state.editFrame = idx;
+  const label = $("#paintFrameLabel");
+  if (label) label.textContent = String(idx + 1);
+  const src = state.frames[idx].imageData;
+  // Cell size in screen pixels — one imported image pixel = one grid cell
+  let cell = Math.max(6, Math.min(32, +$("#gridZoom")?.value || 12));
+  // First open: auto-pick a comfortable size from imported dimensions
+  if (!state._gridZoomTouched) {
+    // Prefer ~14px cells; clamp so a small icon (e.g. 90×90) is easy to hit
+    const ideal = Math.max(10, Math.min(24, Math.floor(520 / Math.max(src.width, src.height, 1))));
+    // For tiny icons, go bigger; for large frames keep scrollable big cells
+    cell = src.width <= 128 && src.height <= 128
+      ? Math.max(14, Math.min(28, Math.floor(560 / Math.max(src.width, src.height))))
+      : Math.max(10, Math.min(16, ideal > 6 ? ideal : 12));
+    if ($("#gridZoom")) $("#gridZoom").value = String(cell);
+  }
+  if ($("#gridZoomVal")) $("#gridZoomVal").textContent = String(cell);
+  const note = $("#gridSizeNote");
+  if (note) {
+    note.textContent = `Imported frame is ${src.width}×${src.height} pixels → grid is ${src.width}×${src.height} cells · each cell ${cell}px on screen.`;
+  }
+
+  // Logical buffer = exact imported pixel size (1 canvas pixel = 1 image pixel)
+  const c = document.createElement("canvas");
+  c.width = src.width;
+  c.height = src.height;
+  c.getContext("2d").putImageData(src, 0, 0);
+  // Screen size: imported size × cell — never CSS-shrink
+  const dispW = src.width * cell;
+  const dispH = src.height * cell;
+  c.style.width = dispW + "px";
+  c.style.height = dispH + "px";
+  state.paintCanvas = c;
+
+  const wrap = document.createElement("div");
+  wrap.className = "paint-wrap";
+  wrap.style.setProperty("--cell", cell + "px");
+  wrap.style.width = dispW + "px";
+  wrap.style.height = dispH + "px";
+  wrap.appendChild(c);
+  const grid = document.createElement("div");
+  grid.className = "grid-overlay";
+  wrap.appendChild(grid);
+
+  const paintView = $("#paintView");
+  paintView.innerHTML = "";
+  paintView.appendChild(wrap);
+
+  const toLocal = (e) => {
+    const r = c.getBoundingClientRect();
+    const x = Math.floor(((e.clientX - r.left) / r.width) * c.width);
+    const y = Math.floor(((e.clientY - r.top) / r.height) * c.height);
+    return {
+      x: Math.max(0, Math.min(c.width - 1, x)),
+      y: Math.max(0, Math.min(c.height - 1, y)),
+    };
+  };
+  const putPixel = (x, y) => {
+    const ctx = c.getContext("2d");
+    // Exactly one pixel — pixel-art placement, not a soft brush
+    if (state.paintTool === "erase") {
+      ctx.fillStyle = "#000000";
+    } else {
+      ctx.fillStyle = $("#brushColor").value;
+    }
+    ctx.fillRect(x, y, 1, 1);
+  };
+  const commit = () => {
+    state.frames[idx].imageData = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+    state.paletteLocked = false;
+    state.basePalette = null;
+    buildFilmstrip();
+    scheduleProcess();
+  };
+  let last = null;
+  c.onpointerdown = (e) => {
+    e.preventDefault();
+    c.setPointerCapture(e.pointerId);
+    state.painting = true;
+    // Right-click or Erase tool = erase
+    if (e.button === 2) state._eraseStroke = true;
+    else state._eraseStroke = state.paintTool === "erase";
+    last = toLocal(e);
+    const prev = state.paintTool;
+    if (state._eraseStroke) state.paintTool = "erase";
+    putPixel(last.x, last.y);
+    state.paintTool = prev;
+  };
+  c.onpointermove = (e) => {
+    if (!state.painting) return;
+    const p = toLocal(e);
+    if (p.x === last.x && p.y === last.y) return;
+    // Fill only the discrete pixels between last and current (grid steps)
+    const dx = p.x - last.x, dy = p.y - last.y;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    const prev = state.paintTool;
+    if (state._eraseStroke) state.paintTool = "erase";
+    for (let i = 1; i <= steps; i++) {
+      const x = last.x + Math.round((dx * i) / steps);
+      const y = last.y + Math.round((dy * i) / steps);
+      putPixel(x, y);
+    }
+    state.paintTool = prev;
+    last = p;
+  };
+  const end = () => {
+    if (!state.painting) return;
+    state.painting = false;
+    state._eraseStroke = false;
+    commit();
+  };
+  c.onpointerup = end;
+  c.onpointercancel = end;
+  c.oncontextmenu = (e) => e.preventDefault();
+}
+
+function syncPaintUI() {
+  const mode = $("#paintMode");
+  if (!mode) return;
+  const on = mode.checked && !!(state.frames && state.frames.length);
+  const tools = $("#paintTools");
+  const pane = $("#paintPane");
+  if (tools) tools.hidden = !on;
+  if (pane) pane.hidden = !on;
+  previews.classList.toggle("paint-layout", on);
+  if (on) {
+    setupPaintCanvas();
+    buildFilmstrip();
+  } else if ($("#paintView")) {
+    $("#paintView").innerHTML = "";
+  }
+}
+
+function buildPerFrameDelayUI() {
+  const box = $("#perFrameDelays");
+  box.innerHTML = "";
+  if (!state.frames || state.frames.length < 2) return;
+  state.frames.forEach((f, i) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.style.marginTop = "0.25rem";
+    const lab = document.createElement("span");
+    lab.style.cssText = "flex:0 0 2.2rem;font-size:0.75rem;color:var(--muted)";
+    lab.textContent = `#${i + 1}`;
+    const inp = document.createElement("input");
+    inp.type = "number";
+    inp.min = 1;
+    inp.max = 500;
+    inp.value = Math.max(1, Math.round((f.delayMs || 100) / 10));
+    inp.oninput = scheduleProcess;
+    row.appendChild(lab);
+    row.appendChild(inp);
+    box.appendChild(row);
+  });
+}
+
+function syncAnimPanels() {
+  const multi = !!(state.frames && state.frames.length > 1);
+  $("#animBlock").hidden = !multi;
+  const paintBlock = $("#paintBlock");
+  if (paintBlock) paintBlock.hidden = !(state.frames && state.frames.length);
+  const sync = $("#syncDelay").checked;
+  $("#uniformDelay").closest("label").style.display = sync ? "" : "none";
+  $("#perFrameDelays").hidden = sync || !multi;
+  $("#loopCountField").hidden = $("#loopForever").checked;
+  const cs = +$("#uniformDelay").value || 10;
+  $("#delayHint").textContent = `${cs * 10} ms per frame`;
+}
+
+function syncFormatPanels() {
+  const fmt = state.format;
+  const isSvg = fmt === "svg";
+  const isGif = fmt === "gif";
+  $("#svgBlock").hidden = !isSvg;
+  $("#paletteBlock").hidden = !(isSvg || isGif);
+  $("#qBlock").hidden = isSvg || isGif || fmt === "png";
+}
+
+async function loadFile(file) {
+  if (!file) return;
+  state.frames = null;
+  state.bitmap = null;
+  state.palette = null;
+  state.basePalette = null;
+  state.paletteLocked = false;
+  state.selectedSwatch = -1;
+  state.editFrame = 0;
+  state._gridZoomTouched = false;
+  $("#swatchEdit").classList.remove("on");
+  $("#swatches").innerHTML = "";
+  state.name = file.name || "image";
+  state.srcBytes = file.size;
+  setStatus("Loading…");
+
+  const buf = await file.arrayBuffer();
+  const isGif = file.type === "image/gif" || /\.gif$/i.test(file.name);
+
+  if (isGif) {
+    try {
+      const g = await loadGifFrames(buf);
+      state.frames = g.frames;
+      state.sourceDelays = g.frames.map((f) => f.delayMs);
+      state.naturalW = g.width;
+      state.naturalH = g.height;
+      state.aspect = g.width / g.height;
+      if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+      state.objectUrl = URL.createObjectURL(file);
+      origView.innerHTML = "";
+      const img = new Image();
+      img.src = state.objectUrl;
+      origView.appendChild(img);
+      $("#origMeta").textContent = `${g.width}×${g.height} · ${g.frames.length} frames · ${fmtBytes(file.size)}`;
+      const firstCs = Math.max(1, Math.round((g.frames[0].delayMs || 100) / 10));
+      $("#uniformDelay").value = firstCs;
+      buildPerFrameDelayUI();
+      buildFilmstrip();
+      syncAnimPanels();
+      syncPaintUI();
+    } catch (e) {
+      console.warn("GIF parse failed", e);
+      await loadAsBitmap(file);
+    }
+  } else {
+    await loadAsBitmap(file);
+    // single frame so paint editor can still work
+    try {
+      const id = bitmapToImageData();
+      state.frames = [{ delayMs: 100, imageData: id }];
+      state.sourceDelays = [100];
+    } catch (_) {}
+    film.classList.remove("on");
+    film.innerHTML = "";
+    $("#animBlock").hidden = true;
+    syncAnimPanels();
+    syncPaintUI();
+  }
+
+  drop.style.display = "none";
+  previews.classList.add("on");
+  $("#w").value = state.naturalW;
+  $("#h").value = state.naturalH;
+  $("#btnSave").disabled = false;
+  await process();
+}
+
+async function loadAsBitmap(file) {
+  if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+  state.objectUrl = URL.createObjectURL(file);
+  const img = new Image();
+  img.decoding = "async";
+  await new Promise((res, rej) => {
+    img.onload = res;
+    img.onerror = () => rej(new Error("Could not decode image"));
+    img.src = state.objectUrl;
+  });
+  state.bitmap = img;
+  state.naturalW = img.naturalWidth;
+  state.naturalH = img.naturalHeight;
+  state.aspect = img.naturalWidth / img.naturalHeight;
+  origView.innerHTML = "";
+  const show = new Image();
+  show.src = state.objectUrl;
+  origView.appendChild(show);
+  $("#origMeta").textContent = `${state.naturalW}×${state.naturalH} · ${fmtBytes(file.size)}`;
+}
+
+/* —— UI —— */
+$("#btnOpen").onclick = () => fileIn.click();
+drop.onclick = () => fileIn.click();
+drop.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") fileIn.click();
+});
+fileIn.onchange = () => {
+  const f = fileIn.files?.[0];
+  if (f) loadFile(f);
+};
+["dragenter", "dragover"].forEach((ev) => {
+  drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); });
+});
+["dragleave", "drop"].forEach((ev) => {
+  drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); });
+});
+drop.addEventListener("drop", (e) => {
+  const f = e.dataTransfer?.files?.[0];
+  if (f) loadFile(f);
+});
+
+$("#btnSave").onclick = () => {
+  if (!state.lastBlob) return;
+  download(state.lastBlob, `${baseName(state.name)}-web.${state.lastExt}`);
+};
+
+$("#btnFit").onclick = () => {
+  if (!state.naturalW) return;
+  $("#w").value = state.naturalW;
+  $("#h").value = state.naturalH;
+  scheduleProcess();
+};
+
+$("#w").addEventListener("input", () => {
+  if ($("#lock").checked && state.aspect) {
+    $("#h").value = Math.max(1, Math.round((+$("#w").value || 1) / state.aspect));
+  }
+  scheduleProcess();
+});
+$("#h").addEventListener("input", () => {
+  if ($("#lock").checked && state.aspect) {
+    $("#w").value = Math.max(1, Math.round((+$("#h").value || 1) * state.aspect));
+  }
+  scheduleProcess();
+});
+
+$("#quality").oninput = () => {
+  $("#qVal").textContent = $("#quality").value;
+  scheduleProcess();
+};
+$("#colors").oninput = () => {
+  $("#colorsVal").textContent = $("#colors").value;
+  state.paletteLocked = false;
+  state.basePalette = null;
+  state.selectedSwatch = -1;
+  $("#swatchEdit").classList.remove("on");
+  scheduleProcess();
+};
+$("#pixelScale").onchange = scheduleProcess;
+$("#keepAnim").onchange = scheduleProcess;
+$("#syncDelay").onchange = () => { syncAnimPanels(); scheduleProcess(); };
+$("#uniformDelay").oninput = () => { syncAnimPanels(); scheduleProcess(); };
+$("#loopForever").onchange = () => { syncAnimPanels(); scheduleProcess(); };
+$("#loopCount").oninput = scheduleProcess;
+
+$("#btnResetTiming").onclick = () => {
+  if (!state.sourceDelays.length) return;
+  const first = Math.max(1, Math.round((state.sourceDelays[0] || 100) / 10));
+  $("#uniformDelay").value = first;
+  buildPerFrameDelayUI();
+  scheduleProcess();
+};
+
+function applySwatchColorLive() {
+  if (state.selectedSwatch < 0 || !state.palette) return;
+  const rgb = hexToRgb($("#swatchColor").value);
+  if (!state.paletteLocked) {
+    state.basePalette = state.palette.map((p) => p.slice());
+  }
+  state.palette[state.selectedSwatch] = rgb;
+  state.paletteLocked = true;
+  $("#swatchLabel").textContent = hex(rgb[0], rgb[1], rgb[2]);
+  renderSwatches(state.palette);
+  const brush = $("#brushColor");
+  if (brush) brush.value = hex(rgb[0], rgb[1], rgb[2]);
+  scheduleProcess();
+}
+$("#swatchColor").addEventListener("input", applySwatchColorLive);
+$("#swatchColor").addEventListener("change", applySwatchColorLive);
+$("#btnResetPalette").onclick = () => {
+  state.paletteLocked = false;
+  state.basePalette = null;
+  state.selectedSwatch = -1;
+  $("#swatchEdit").classList.remove("on");
+  scheduleProcess();
+};
+
+if ($("#ditherChips")) {
+  $("#ditherChips").onclick = (e) => {
+    const b = e.target.closest("button[data-dither]");
+    if (!b) return;
+    state.dither = b.dataset.dither;
+    const notes = { diffusion: "Diffusion · Floyd–Steinberg error spreads into nearby pixels.", dither: "Dither · ordered Bayer pattern adds a structured texture.", pixel: "Pixel · no dithering. Clean, solid colour blocks.", noise: "Noise · deterministic random grain before palette mapping." };
+    $("#ditherNote").textContent = notes[state.dither] || "";
+    [...$("#ditherChips").children].forEach((c) => c.classList.toggle("active", c === b));
+    scheduleProcess();
+  };
+}
+if ($("#colorModeChips")) {
+  $("#colorModeChips").onclick = (e) => {
+    const b = e.target.closest("button[data-color-mode]");
+    if (!b) return;
+    state.colorMode = b.dataset.colorMode;
+    const notes = { color: "Color · preserve the original colors.", grayscale: "Grayscale · convert tones to black, white and everything between.", bw: "Black & White · threshold to pure black or pure white." };
+    $("#colorModeNote").textContent = notes[state.colorMode];
+    [...$("#colorModeChips").children].forEach((c) => c.classList.toggle("active", c === b));
+    state.paletteLocked = false; state.basePalette = null; state.palette = null;
+    scheduleProcess();
+  };
+}
+
+
+$("#fmtChips").onclick = (e) => {
+  const b = e.target.closest("button[data-fmt]");
+  if (!b) return;
+  state.format = b.dataset.fmt;
+  [...$("#fmtChips").children].forEach((c) => c.classList.toggle("active", c === b));
+  syncFormatPanels();
+  scheduleProcess();
+};
+
+if ($("#paintMode")) {
+  $("#paintMode").onchange = () => syncPaintUI();
+}
+if ($("#gridZoom")) {
+  $("#gridZoom").oninput = () => {
+    state._gridZoomTouched = true;
+    if ($("#gridZoomVal")) $("#gridZoomVal").textContent = $("#gridZoom").value;
+    if ($("#paintMode")?.checked) setupPaintCanvas();
+  };
+}
+if ($("#toolChips")) {
+  $("#toolChips").onclick = (e) => {
+    const b = e.target.closest("button[data-tool]");
+    if (!b) return;
+    state.paintTool = b.dataset.tool;
+    [...$("#toolChips").children].forEach((c) => c.classList.toggle("active", c === b));
+    const hint = $("#paintHint");
+    if (hint) hint.textContent = state.paintTool === "erase" ? "erase pixel" : "place pixel";
+  };
+}
+if ($("#btnClearFrame")) {
+  $("#btnClearFrame").onclick = () => {
+    if (!state.frames || !state.frames.length) return;
+    const f = state.frames[state.editFrame];
+    const id = new ImageData(f.imageData.width, f.imageData.height);
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = d[i + 1] = d[i + 2] = 0;
+      d[i + 3] = 255;
+    }
+    f.imageData = id;
+    state.paletteLocked = false;
+    state.basePalette = null;
+    setupPaintCanvas();
+    buildFilmstrip();
+    scheduleProcess();
+  };
+}
+function wireDeleteFrame(btn) {
+  if (!btn) return;
+  btn.onclick = () => deleteFrameAt(state.editFrame);
+}
+wireDeleteFrame($("#btnDeleteFrame"));
+wireDeleteFrame($("#btnDeleteFrame2"));
+
+$("#svgChips").onclick = (e) => {
+  const b = e.target.closest("button[data-svg]");
+  if (!b) return;
+  state.svgMode = b.dataset.svg;
+  [...$("#svgChips").children].forEach((c) => c.classList.toggle("active", c === b));
+  scheduleProcess();
+};
+
+$("#btnSample").onclick = async () => {
+  const size = 90;
+  const c = document.createElement("canvas");
+  c.width = size; c.height = size;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, size, size);
+  const g = 4;
+  ctx.fillStyle = "#00ff2a";
+  for (let y = 0; y < size; y += g) {
+    for (let x = 0; x < size; x += g) {
+      const cx = Math.abs(x + g / 2 - size / 2);
+      const cy = Math.abs(y + g / 2 - size / 2);
+      const arm = 14, thick = 10;
+      if ((cx < thick && cy < arm + 8) || (cy < thick && cx < arm + 8)) {
+        const edge = Math.max(cx, cy) / (arm + 12);
+        ctx.globalAlpha = Math.max(0.25, 1 - edge * 0.7);
+        ctx.fillRect(x, y, g - 1, g - 1);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+  const file = new File([blob], "sample-mark.png", { type: "image/png" });
+  $("#w").value = 90;
+  $("#h").value = 90;
+  state.format = "gif";
+  [...$("#fmtChips").children].forEach((c) => c.classList.toggle("active", c.dataset.fmt === "gif"));
+  syncFormatPanels();
+  await loadFile(file);
+};
+
+syncFormatPanels();
+$("#qVal").textContent = $("#quality").value;
+$("#colorsVal").textContent = $("#colors").value;
+</script>
+</body>
+</html>
