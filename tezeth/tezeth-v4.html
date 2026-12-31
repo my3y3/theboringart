@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // Kukai's custom-network directory defaults to its mainnet web app link.
+  // Tezeth is pinned to Tezos X Previewnet, so point the chooser at its preview app.
+  window.__isPreviewnet = () => true;
+  (function () {
+    const preview = 'https://previewnet.kukai.app';
+    function patchKukaiLinks(node) {
+      if (!node || typeof node !== 'object') return;
+      if (node.links && /wallet\.kukai\.app/.test(node.links.mainnet || '')) {
+        node.links.custom = node.links['tezosx-previewnet'] = preview;
+      }
+      Object.values(node).forEach(patchKukaiLinks);
+    }
+    const realFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init) {
+      const res = await realFetch(input, init);
+      const url = String((input && input.url) || input);
+      if (!res.ok || !/\.json(\?|$)/.test(url)) return res;
+      try {
+        const data = await res.clone().json();
+        patchKukaiLinks(data);
+        return new Response(JSON.stringify(data), { status: res.status, headers: { 'Content-Type': 'application/json' } });
+      } catch (_) { return res; }
+    };
+    const realOpen = window.open.bind(window);
+    window.open = function (url, ...rest) {
+      if (typeof url === 'string') url = url.replace('https://wallet.kukai.app', preview);
+      return realOpen(url, ...rest);
+    };
+  })();
+</script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TEZETH — Tezos X market · tez ↔ eth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #070a06;
+    --panel: #0e140c;
+    --panel2: #121a0f;
+    --line: #2a3824;
+    --text: #e7f0dc;
+    --muted: #8b9580;
+    --acid: #b7ff00;
+    --blue: #3b82f6;
+    --danger: #ff6b6b;
+    --ok: #6ee7a8;
+    --radius: 12px;
+    --font: "Instrument Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: radial-gradient(1200px 600px at 10% -10%, #152010 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  a { color: var(--acid); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .top {
+    position: sticky; top: 0; z-index: 40;
+    backdrop-filter: blur(12px);
+    background: rgba(7, 10, 6, 0.82);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 20px;
+    display: flex; flex-wrap: wrap; gap: 12px 18px;
+    align-items: center; justify-content: space-between;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo {
+    width: 36px; height: 36px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--acid), #4a7a00);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-weight: 600; color: #0a0f08; font-size: 11px;
+  }
+  .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand p { font-size: 12px; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, .btn {
+    font-family: var(--font);
+    border: 1px solid var(--line);
+    background: var(--panel2);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: 0.15s ease;
+  }
+  button:hover, .btn:hover { border-color: var(--muted); }
+  button.primary { background: var(--acid); color: #0a1006; border-color: transparent; font-weight: 600; }
+  button.primary:hover { filter: brightness(1.05); }
+  button.blue { background: var(--blue); color: #fff; border-color: transparent; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .chip {
+    font-family: var(--mono); font-size: 11px;
+    padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .chip.on { color: var(--acid); border-color: #4a6a20; background: #121a0c; }
+  main { max-width: 1200px; margin: 0 auto; padding: 22px 18px 80px; }
+  .hero {
+    display: grid; gap: 10px; margin-bottom: 22px;
+  }
+  .hero h2 { font-size: 28px; letter-spacing: -0.03em; font-weight: 700; }
+  .hero p { color: var(--muted); max-width: 60ch; line-height: 1.5; font-size: 14px; }
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    margin: 18px 0 14px;
+  }
+  .search {
+    flex: 1; min-width: 200px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filters button.active {
+    background: #1a2414; color: var(--acid); border-color: #4a6a20;
+  }
+  .status {
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    min-height: 18px; margin-bottom: 10px;
+  }
+  .status.err { color: var(--danger); }
+  .status.ok { color: var(--ok); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    transition: transform 0.12s ease, border-color 0.12s;
+  }
+  .card:hover { transform: translateY(-2px); border-color: #3d4f30; }
+  .thumb {
+    aspect-ratio: 1;
+    background: #0a0e08;
+    display: grid; place-items: center;
+    overflow: hidden;
+    border-bottom: 1px solid var(--line);
+  }
+  .thumb img, .thumb svg, .thumb object {
+    width: 100%; height: 100%; object-fit: contain;
+    image-rendering: pixelated;
+  }
+  .meta { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .meta .id { font-family: var(--mono); font-size: 12px; color: var(--acid); }
+  .meta .name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .sub { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+  .meta .price { font-size: 15px; font-weight: 700; margin-top: auto; }
+  .meta .row { display: flex; gap: 6px; margin-top: 8px; }
+  .meta .row button { flex: 1; border-radius: 8px; padding: 8px 6px; font-size: 12px; }
+  .empty {
+    grid-column: 1 / -1;
+    text-align: center; padding: 48px 20px;
+    color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius);
+  }
+  .drawer {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    display: none; align-items: flex-end; justify-content: center; z-index: 50;
+  }
+  .drawer.open { display: flex; }
+  .detail-overlay { position:fixed; inset:0; z-index:60; display:none; background:rgba(0,0,0,.66); justify-content:flex-end; }
+  .detail-overlay.open { display:flex; }
+  .detail-sheet { width:min(560px,100%); height:100%; overflow:auto; background:var(--panel2); border-left:1px solid var(--line); padding:20px; }
+  .detail-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
+  .detail-art { min-height:280px; max-height:45vh; display:flex; align-items:center; justify-content:center; overflow:hidden; background:#090d08; border:1px solid var(--line); border-radius:12px; }
+  .detail-art img { width:100%; height:100%; max-height:45vh; object-fit:contain; image-rendering:pixelated; }
+  .detail-info { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin:14px 0; }
+  .detail-stat { border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .detail-stat small { display:block; color:var(--muted); margin-bottom:4px; }
+  .detail-metadata { border-top:1px solid var(--line); padding-top:14px; margin-top:8px; }
+  .detail-metadata-row { margin:8px 0; font-size:12px; overflow-wrap:anywhere; }
+  .detail-metadata-row small { display:block; color:var(--muted); margin-bottom:3px; }
+  .detail-history { border-top:1px solid var(--line); margin-top:18px; padding-top:14px; }
+  .history-row { padding:10px 0; border-bottom:1px solid var(--line); font-size:12px; }
+  .history-row a { color:var(--acid); }
+  .market-feed { margin-top:26px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); padding:16px; }
+  .market-feed-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px; }
+  .market-feed-head h2 { font-size:16px; }
+  .market-event { display:grid; grid-template-columns:minmax(120px,1.1fr) minmax(130px,1.2fr) minmax(180px,2fr) minmax(115px,1fr); gap:10px; align-items:start; padding:11px 0; border-top:1px solid var(--line); font-size:12px; }
+  .market-event small { display:block; color:var(--muted); margin-top:3px; overflow-wrap:anywhere; }
+  .market-event button { padding:4px 9px; font-family:var(--mono); }
+  @media (max-width:680px) { .market-event { grid-template-columns:1fr 1fr; } }
+  .sheet {
+    width: min(520px, 100%);
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    padding: 18px;
+    max-height: 85vh; overflow: auto;
+  }
+  .sheet h3 { margin-bottom: 8px; }
+  .sheet label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .sheet input {
+    width: 100%; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    font-family: var(--mono);
+  }
+  .footer-links {
+    margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted);
+  }
+  .owned-bar {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    display: none;
+  }
+  .owned-bar.on { display: block; }
+  .owned-bar .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .owned-bar .pill {
+    font-family: var(--mono); font-size: 11px;
+    padding: 4px 8px; border-radius: 6px;
+    background: #152012; border: 1px solid var(--line); cursor: pointer;
+  }
+  .owned-bar .pill:hover { border-color: var(--acid); color: var(--acid); }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo">TX</div>
+      <div>
+        <h1>TEZETH</h1>
+        <p>Tezos X market · Temple / Signet / MetaMask</p>
+      </div>
+    </div>
+    <div class="actions">
+      <span class="chip" id="netChip">Tezos X Previewnet</span>
+      <span class="chip" id="walletChip">not connected</span>
+      <button type="button" id="btnTezos">Connect Tezos</button>
+      <button type="button" class="blue" id="btnEvm">MetaMask</button>
+      <button type="button" id="btnDisconnect" style="display:none">Disconnect</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h2>Collect fully on-chain work across tez &amp; eth</h2>
+      <p>
+        Listings live on the Boring market contract. Art lives in the chunked FA2.
+        Mint in <a href="https://theboringart.xyz/boringfactory/" target="_blank" rel="noopener">Boring Factory</a>
+        or Glitch Paint, then trade here — Tezos wallet or MetaMask.
+      </p>
+    </section>
+
+    <div class="owned-bar" id="ownedBar">
+      <div style="font-size:12px;color:var(--muted)">Tokens you hold on this FA2</div>
+      <div class="pills" id="ownedPills"></div>
+    </div>
+
+    <div class="toolbar">
+      <input class="search" id="search" placeholder="Search #id, name, seller…" />
+      <div class="filters">
+        <button type="button" data-filter="listed">Listed</button>
+        <button type="button" data-filter="all" class="active">All tokens</button>
+        <button type="button" data-filter="owned">Owned</button>
+        <button type="button" data-filter="price-asc">Price ↑</button>
+        <button type="button" data-filter="price-desc">Price ↓</button>
+      </div>
+      <button type="button" id="btnRefresh">Refresh</button>
+    </div>
+    <div class="status" id="status">Loading market…</div>
+    <div class="grid" id="grid"></div>
+
+    <section class="market-feed" aria-label="Recent marketplace activity">
+      <div class="market-feed-head"><h2>Market activity</h2><button type="button" id="btnRefreshActivity">Refresh activity</button></div>
+      <div id="marketActivityStatus" style="font-size:12px;color:var(--muted);margin-bottom:8px">Loading recent sales and listings…</div>
+      <div id="marketActivityRows"></div>
+    </section>
+
+    <div class="footer-links">
+      <span>FA2 <a id="fa2Link" href="#" target="_blank" rel="noopener">—</a></span>
+      <span>Market <a id="mktLink" href="#" target="_blank" rel="noopener">—</a></span>
+      <span><a href="https://theboringart.xyz/boringfactory/" target="_blank" rel="noopener">Factory</a></span>
+      <span>8% artist · 2% platform · 90% seller</span>
+    </div>
+  </main>
+
+  <div class="drawer" id="listDrawer">
+    <div class="sheet">
+      <h3>List token</h3>
+      <p style="font-size:13px;color:var(--muted)">Only the owner can list. Market is set as operator.</p>
+      <label>Token ID</label>
+      <input id="listTokenId" type="number" min="0" step="1" />
+      <label>Amount (editions)</label>
+      <input id="listAmount" type="number" min="1" value="1" />
+      <div id="listBalance" style="font-size:12px;color:var(--muted);margin-top:4px">Available to list: —</div>
+      <label>Price per edition (ꜩ)</label>
+      <input id="listPrice" type="number" min="0" step="0.01" value="1" />
+      <div style="display:flex;gap:8px;margin-top:16px">
+        <button type="button" class="primary" id="listSubmit" style="flex:1">List</button>
+        <button type="button" id="listCancel">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="detail-overlay" id="tokenDetail">
+    <section class="detail-sheet" role="dialog" aria-modal="true" aria-label="Token details">
+      <div class="detail-head"><div><strong id="detailTitle">Token details</strong><div id="detailId" style="color:var(--muted);font-size:12px"></div></div><button type="button" id="detailClose">Close</button></div>
+      <div class="detail-art" id="detailArt"></div>
+      <div class="detail-info" id="detailInfo"></div>
+      <div id="detailHolders" class="detail-metadata"></div>
+      <div class="detail-metadata" id="detailMetadata"></div>
+      <div class="detail-history"><h3 style="margin:0 0 8px">History</h3><div id="detailHistory" style="color:var(--muted);font-size:12px">Loading…</div></div>
+    </section>
+  </div>
+
+<script type="module">
+const FA2 = 'KT1RmoYyySdGWdsk4iGkGXZ1JaMLztN7sW8F';
+const MARKET = 'KT1JbJqSwyHa4xWE5aLQwtTS5U9Q5kTmBFKD';
+const RPC = 'https://michelson.previewnet.tezosx.nomadic-labs.com';
+const EXPLORER = 'https://preview.previewnet.xtzkt.io';
+const TZKT = 'https://api.previewnet.tezosx.tzkt.io';
+
+const state = {
+  filter: 'all',
+  tezos: null,
+  address: null,
+  mode: null, // 'tezos' | 'evm'
+  evm: null,
+  tokens: [], // { id, name, svg, creator, supply }
+  listings: [], // { id, tokenId, amount, price, seller, fa2 }
+  owned: new Map(),
+  bigmaps: { token_metadata: null, creator: null },
+};
+let creationOpsPromise = null;
+let marketActivityPromise = null;
+
+const $ = (id) => document.getElementById(id);
+const status = (msg, kind) => {
+  const el = $('status');
+  el.textContent = msg || '';
+  el.className = 'status' + (kind ? ' ' + kind : '');
+};
+
+$('fa2Link').href = EXPLORER + '/accounts/' + FA2;
+$('fa2Link').textContent = FA2.slice(0, 8) + '…' + FA2.slice(-4);
+$('mktLink').href = EXPLORER + '/accounts/' + MARKET;
+$('mktLink').textContent = MARKET.slice(0, 8) + '…' + MARKET.slice(-4);
+
+function shortAddr(a) {
+  if (!a) return '—';
+  return a.length > 12 ? a.slice(0, 6) + '…' + a.slice(-4) : a;
+}
+
+function mutezToTez(m) {
+  return (Number(m) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 6 });
+}
+
+async function loadTaquito() {
+  if (window.__tezethTaquito) return window.__tezethTaquito;
+  await new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/@taquito/taquito@20.0.0/dist/taquito.min.js';
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+  window.__tezethTaquito = window.taquito;
+  return window.taquito;
+}
+
+async function readStorage(address) {
+  const taquito = await loadTaquito();
+  const Tezos = new taquito.TezosToolkit(RPC);
+  return (await Tezos.contract.at(address)).storage();
+}
+
+async function tzkt(path) {
+  const response = await fetch(TZKT + path);
+  if (!response.ok) throw new Error('TzKT ' + response.status + ' ' + path);
+  return response.json();
+}
+
+async function resolveTokenBigmaps(fa2Addr) {
+  const maps = await tzkt('/v1/contracts/' + fa2Addr + '/bigmaps');
+  const found = { token_metadata: null, creator: null };
+  for (const item of maps || []) {
+    if (item.path === 'token_metadata') found.token_metadata = item.ptr;
+    if (item.path === 'creator') found.creator = item.ptr;
+  }
+  if (fa2Addr === FA2) state.bigmaps = found;
+  if (found.token_metadata == null) throw new Error('TzKT token_metadata big map not found');
+  return found;
+}
+
+async function tzktBigmapKeys(ptr) {
+  const rows = [];
+  const pageSize = 200;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await tzkt('/v1/bigmaps/' + encodeURIComponent(ptr) + '/keys?limit=' + pageSize + '&offset=' + offset);
+    if (!Array.isArray(page) || !page.length) break;
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows;
+}
+
+function bytesToString(v) {
+  if (v == null) return '';
+  if (v instanceof Uint8Array || (ArrayBuffer.isView(v) && v.BYTES_PER_ELEMENT === 1)) {
+    try { return new TextDecoder().decode(v); } catch (_) {}
+  }
+  if (Array.isArray(v) && v.every(x => Number.isInteger(x) && x >= 0 && x <= 255)) {
+    try { return new TextDecoder().decode(new Uint8Array(v)); } catch (_) {}
+  }
+  if (typeof v === 'string') {
+    if (v.startsWith('0x') || (/^(?:[0-9a-f]{2})+$/i.test(v) && v.length > 8)) {
+      try {
+        const hex = v.replace(/^0x/i, '');
+        const bytes = new Uint8Array(hex.match(/../g).map(b => parseInt(b, 16)));
+        return new TextDecoder().decode(bytes);
+      } catch (_) { return v; }
+    }
+    return v;
+  }
+  // Michelson bytes object
+  try {
+    const hex = typeof v === 'object' && v.bytes ? v.bytes : String(v).replace(/^0x/i, '');
+    const bytes = new Uint8Array(hex.match(/../g).map(b => parseInt(b, 16)));
+    return new TextDecoder().decode(bytes);
+  } catch (_) {
+    return String(v);
+  }
+}
+
+function metaMapToObj(tokenInfo) {
+  const out = {};
+  if (!tokenInfo) return out;
+  const cleanKey = key => {
+    const value = String(key);
+    if (/^(?:[0-9a-f]{2})+$/i.test(value) && value.length > 2) {
+      try { return new TextDecoder().decode(new Uint8Array(value.match(/../g).map(b => parseInt(b, 16)))); } catch (_) {}
+    }
+    return value;
+  };
+  // Map or object
+  if (typeof tokenInfo.forEach === 'function') {
+    tokenInfo.forEach((val, key) => {
+      out[cleanKey(key)] = bytesToString(val);
+    });
+    return out;
+  }
+  if (Array.isArray(tokenInfo)) {
+    for (const item of tokenInfo) {
+      if (item && item.prim === 'Elt' && item.args && item.args.length === 2) {
+        const key = cleanKey(item.args[0].string || bytesToString(item.args[0].bytes || ''));
+        out[String(key)] = bytesToString(item.args[1]);
+      } else if (Array.isArray(item) && item.length >= 2) out[cleanKey(item[0])] = bytesToString(item[1]);
+    }
+    return out;
+  }
+  if (typeof tokenInfo === 'object') {
+    for (const k of Object.keys(tokenInfo)) out[cleanKey(k)] = bytesToString(tokenInfo[k]);
+  }
+  return out;
+}
+
+function pickSvg(meta) {
+  const get = (name) => meta[name] || meta[Object.keys(meta).find(k => k.toLowerCase() === name.toLowerCase())] || '';
+  let raw = get('artifactUri') || get('artifact_uri') || get('') || get('displayUri') || get('thumbnailUri') || get('image') || get('animation_url');
+  if (!raw) return null;
+  raw = String(raw).trim();
+  if (/^(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(raw) || /<svg[\s>]/i.test(raw)) return raw;
+  if (/^(?:0x)?(?:[0-9a-f]{2})+$/i.test(raw) && raw.length > 16) {
+    raw = bytesToString(raw);
+    if (/<svg[\s>]/i.test(raw) || /^data:/i.test(raw)) return pickSvg({artifactUri:raw});
+  }
+  if (/^PHN2Z/i.test(raw)) {
+    try { return new TextDecoder().decode(Uint8Array.from(atob(raw), c => c.charCodeAt(0))); } catch (_) {}
+  }
+  if (/^data:application\/json/i.test(raw)) {
+    try {
+      const payload = raw.slice(raw.indexOf(',') + 1);
+      const jsonText = /;base64,/i.test(raw)
+        ? new TextDecoder().decode(Uint8Array.from(atob(payload), c => c.charCodeAt(0)))
+        : decodeURIComponent(payload);
+      const json = JSON.parse(jsonText);
+      const uri = json.image || json.artifactUri || json.animation_url || '';
+      if (uri) return pickSvg({artifactUri:uri});
+    } catch (_) {}
+  }
+  if (/^data:image\/svg/i.test(raw)) {
+    try {
+      const i = raw.indexOf(',');
+      const payload = raw.slice(i + 1);
+      if (/base64/i.test(raw)) return new TextDecoder().decode(Uint8Array.from(atob(payload.replace(/\s/g, '')), c => c.charCodeAt(0)));
+      return decodeURIComponent(payload);
+    } catch (_) { return null; }
+  }
+  return null;
+}
+
+async function loadListings() {
+  const st = await readStorage(MARKET);
+  const next = Number(st.next_id ?? st.next_listing_id ?? 0);
+  const map = st.listings;
+  const items = [];
+  // Also detect fa2 from market storage
+  const marketFa2 = st.fa2 ? String(st.fa2) : FA2;
+  for (let id = 0; id < next; id++) {
+    try {
+      const r = await map.get(id);
+      if (!r || r.active === false) continue;
+      items.push({
+        id,
+        tokenId: Number(r.token_id),
+        amount: Number(r.amount ?? 1),
+        price: Number(r.price),
+        seller: String(r.seller),
+        fa2: String(r.fa2 || marketFa2),
+      });
+    } catch (_) {}
+  }
+  state.listings = items;
+  return { items, marketFa2 };
+}
+
+async function loadTokensFromFa2(fa2Addr) {
+  // TzKT exposes the raw big-map values consistently for tokens minted by
+  // Boring Factory (including its EVM/NAC path). Taquito's storage decoder can
+  // return those metadata bytes in a shape that varies between RPC responses.
+  try {
+    const maps = await resolveTokenBigmaps(fa2Addr);
+    const [rows, creatorRows] = await Promise.all([
+      tzktBigmapKeys(maps.token_metadata),
+      maps.creator == null ? Promise.resolve([]) : tzktBigmapKeys(maps.creator).catch(() => [])
+    ]);
+    const creators = new Map((creatorRows || []).map(row => [String(row.key), String(row.value || '')]));
+    const tokens = (rows || []).map(row => {
+      const id = Number(row.key);
+      let meta = metaMapToObj(row.value || {});
+      if (meta['']) {
+        try { meta = Object.assign({}, JSON.parse(meta['']), meta); } catch (_) {}
+      }
+      const rawArtifact = meta.artifactUri || meta.artifact_uri || meta.image || meta.animation_url || '';
+      return {
+        id,
+        name: meta.name || ('Token #' + id),
+        svg: pickSvg({ artifactUri: rawArtifact }),
+        artifactUri: typeof rawArtifact === 'string' && /^(?:0x)?[0-9a-f]+$/i.test(rawArtifact) ? bytesToString(rawArtifact) : rawArtifact,
+        creator: creators.get(String(row.key)) || null,
+        fa2: fa2Addr,
+        meta,
+      };
+    }).filter(token => Number.isFinite(token.id));
+    tokens.sort((a, b) => a.id - b.id);
+    state.tokens = tokens;
+    return tokens;
+  } catch (indexerError) {
+    console.warn('TzKT metadata read failed; falling back to contract RPC storage', indexerError);
+  }
+
+  const st = await readStorage(fa2Addr);
+  const next = Number(st.next_token_id ?? 0);
+  const meta = st.token_metadata;
+  const creatorMap = st.creator;
+  const tokens = [];
+  const lim = next;
+  for (let start = 0; start < lim; start += 24) {
+    const ids = Array.from({length: Math.min(24, lim - start)}, (_, i) => start + i);
+    const batch = await Promise.all(ids.map(async id => {
+    try {
+      let info = null;
+      for (let attempt = 0; attempt < 3 && !info; attempt++) {
+        try { info = await meta.get(id); } catch (_) { if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 300)); }
+      }
+      // FA2 token_metadata often { token_id, token_info: map }
+      let tokenInfo = info && info.token_info ? info.token_info : info;
+      const obj = metaMapToObj(tokenInfo);
+      if (obj['']) {
+        try { Object.assign(obj, JSON.parse(obj['']), obj); } catch (_) {}
+      }
+      let creator = null;
+      try { creator = creatorMap ? String(await creatorMap.get(id)) : null; } catch (_) {}
+      return {
+        id,
+        name: obj.name || ('Token #' + id),
+        svg: pickSvg(obj) || pickSvg({artifactUri:obj.artifact_uri || obj.image || obj.animation_url || ''}),
+        artifactUri: obj.artifactUri || obj.artifact_uri || '',
+        creator,
+        fa2: fa2Addr,
+        meta: obj,
+      };
+    } catch (_) {
+      return { id, name: 'Token #' + id, svg: null, creator: null, fa2: fa2Addr, meta: {} };
+    }
+    }));
+    tokens.push(...batch);
+  }
+  state.tokens = tokens;
+  return tokens;
+}
+
+async function loadOwned() {
+  state.owned.clear();
+  if (!state.address) return;
+  const st = await readStorage(FA2);
+  const ledger = st.ledger;
+  const next = Number(st.next_token_id ?? 0);
+  for (let start = 0; start < next; start += 32) {
+    const ids = Array.from({length: Math.min(32, next - start)}, (_, i) => start + i);
+    await Promise.all(ids.map(async id => {
+    let bal = 0;
+    const keys = [
+      { 0: state.address, 1: id },
+      { owner: state.address, token_id: id },
+      { address: state.address, nat: id },
+      [state.address, id],
+    ];
+    for (const k of keys) {
+      try {
+        const v = await ledger.get(k);
+        if (v != null) {
+          bal = Number(typeof v === 'object' && v.balance != null ? v.balance : v);
+          if (bal > 0) break;
+        }
+      } catch (_) {}
+    }
+    if (bal > 0) state.owned.set(id, bal);
+    }));
+  }
+  paintOwned();
+}
+
+function paintOwned() {
+  const bar = $('ownedBar');
+  const pills = $('ownedPills');
+  if (!state.address) {
+    bar.classList.remove('on');
+    return;
+  }
+  bar.classList.add('on');
+  pills.innerHTML = '';
+  if (!state.owned.size) {
+    pills.innerHTML = '<span style="color:var(--muted);font-size:12px">No tokens detected on this FA2 yet</span>';
+    return;
+  }
+  [...state.owned.entries()].sort((a, b) => a[0] - b[0]).forEach(([id, ed]) => {
+    const p = document.createElement('span');
+    p.className = 'pill';
+    p.textContent = ed > 1 ? ('#' + id + ' ×' + ed) : ('#' + id);
+    p.onclick = () => {
+      $('search').value = String(id);
+      state.filter = 'all';
+      document.querySelectorAll('.filters button').forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
+      render();
+    };
+    pills.appendChild(p);
+  });
+}
+
+function cardForToken(tok, listing) {
+  const el = document.createElement('article');
+  el.className = 'card';
+  el.tabIndex = 0;
+  el.title = 'View token details and history';
+  el.onclick = e => { if (!e.target.closest('button,a')) openTokenDetails(tok, listing); };
+  el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTokenDetails(tok, listing); } };
+  const thumb = document.createElement('div');
+  thumb.className = 'thumb';
+  if (tok && tok.svg) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = /^data:image\/svg/i.test(tok.svg)
+      ? tok.svg
+      : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(tok.svg);
+    thumb.appendChild(img);
+  } else if (tok && tok.artifactUri && /^data:image\/svg/i.test(tok.artifactUri)) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = tok.artifactUri;
+    thumb.appendChild(img);
+  } else {
+    thumb.innerHTML = '<span style="color:#556;font-family:var(--mono);font-size:11px">#' + (listing ? listing.tokenId : tok.id) + '</span>';
+  }
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  const id = listing ? listing.tokenId : tok.id;
+  const name = (tok && tok.name) || ('Token #' + id);
+  meta.innerHTML =
+    '<div class="id">#' + id + (listing ? ' · listing ' + listing.id : '') + '</div>' +
+    '<div class="name" title="' + name.replace(/"/g, '') + '">' + name + '</div>' +
+    '<div class="sub">' + (listing ? ('seller ' + shortAddr(listing.seller)) : (tok.creator ? ('by ' + shortAddr(tok.creator)) : 'unlisted')) + '</div>';
+  if (listing) {
+    const price = document.createElement('div');
+    price.className = 'price';
+    price.textContent = mutezToTez(listing.price * listing.amount) + ' ꜩ';
+    if (listing.amount > 1) price.textContent += ' · ×' + listing.amount;
+    meta.appendChild(price);
+  }
+  const row = document.createElement('div');
+  row.className = 'row';
+  if (listing) {
+    const mine = state.address && listing.seller === state.address;
+    const b = document.createElement('button');
+    b.textContent = mine ? 'Cancel' : 'Buy';
+    b.className = mine ? '' : 'primary';
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        if (mine) await cancelListing(listing.id);
+        else await buyListing(listing);
+        status(mine ? 'Cancelled listing #' + listing.id : 'Bought #' + id, 'ok');
+        await refresh();
+      } catch (e) {
+        status(String(e.message || e), 'err');
+        b.disabled = false;
+      }
+    };
+    row.appendChild(b);
+  } else if (state.owned.has(id)) {
+    const b = document.createElement('button');
+    b.className = 'primary';
+    b.textContent = 'List';
+    b.onclick = () => openList(id);
+    row.appendChild(b);
+  }
+  const exp = document.createElement('a');
+  exp.className = 'btn';
+  exp.href = EXPLORER + '/accounts/' + FA2 + '/activity';
+  exp.target = '_blank';
+  exp.rel = 'noopener';
+  exp.textContent = 'Explorer';
+  exp.style.textAlign = 'center';
+  exp.style.fontSize = '12px';
+  exp.style.padding = '8px 6px';
+  row.appendChild(exp);
+  meta.appendChild(row);
+  el.appendChild(thumb);
+  el.appendChild(meta);
+  return el;
+}
+
+async function tokenStats(tokenId) {
+  let indexerToken = null;
+  try {
+    const rows = await tzkt('/v1/tokens?contract=' + encodeURIComponent(FA2) + '&tokenId=' + encodeURIComponent(tokenId));
+    indexerToken = Array.isArray(rows) ? rows[0] : rows;
+  } catch (e) { console.warn('TzKT token stats', e); }
+  let totalSupply = indexerToken && indexerToken.totalSupply != null ? Number(indexerToken.totalSupply) : null;
+  let holders = indexerToken && indexerToken.holdersCount != null ? Number(indexerToken.holdersCount) : null;
+  let holderBalances = null;
+  try {
+    const storage = await readStorage(FA2);
+    if (storage.total_supply) totalSupply = Number(await storage.total_supply.get(Number(tokenId)) || 0);
+  } catch (e) { console.warn('FA2 supply lookup', e); }
+  try {
+    const balances = await tzkt('/v1/tokens/balances?token.contract=' + encodeURIComponent(FA2) +
+      '&token.tokenId=' + encodeURIComponent(tokenId) + '&balance.gt=0&limit=1000');
+    if (Array.isArray(balances)) {
+      const live = balances.filter(row => Number(row.balance) > 0);
+      holderBalances = live.map(row => ({
+        address: row.account && row.account.address || row.account || row.address || null,
+        balance: Number(row.balance),
+      })).filter(row => row.address);
+      holders = live.length;
+      if (totalSupply == null) totalSupply = live.reduce((sum, row) => sum + Number(row.balance || 0), 0);
+    }
+  } catch (e) { console.warn('TzKT token balances', e); }
+  if (totalSupply == null) {
+    try {
+      const storage = await readStorage(FA2);
+      if (totalSupply == null && storage.total_supply) totalSupply = Number(await storage.total_supply.get(Number(tokenId)) || 0);
+    } catch (e) { console.warn('FA2 supply lookup', e); }
+  }
+  return { totalSupply, holders, holderBalances };
+}
+
+async function tokenCreationOperations() {
+  if (!creationOpsPromise) creationOpsPromise = Promise.all(['finalize_mint', 'finalize_merge'].map(entrypoint =>
+    tzkt('/v1/operations/transactions?target=' + encodeURIComponent(FA2) + '&entrypoint=' + entrypoint +
+      '&status=applied&sort.asc=id&limit=10000')
+  )).then(groups => groups.flat().sort((a, b) => Number(a.id) - Number(b.id))).catch(error => {
+    creationOpsPromise = null;
+    throw error;
+  });
+  return creationOpsPromise;
+}
+
+async function tokenCreation(tokenId) {
+  const operations = await tokenCreationOperations();
+  const operation = operations[Number(tokenId)];
+  if (!operation) return null;
+  const entrypoint = operation.parameter && operation.parameter.entrypoint || '';
+  const value = operation.parameter && operation.parameter.value || {};
+  const editions = Number(value.editions);
+  return {
+    operation,
+    type: entrypoint === 'finalize_merge' ? 'Merged' : 'Minted',
+    editions: Number.isFinite(editions) ? editions : null,
+    timestamp: operation.timestamp || null,
+    creator: operation.sender && operation.sender.address || null,
+  };
+}
+
+async function tokenHistory(tokenId) {
+  const rows = await tzkt('/v1/tokens/transfers?token.contract=' + encodeURIComponent(FA2) +
+    '&token.tokenId=' + encodeURIComponent(tokenId) + '&sort.desc=id&limit=30');
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function allMarketActivity() {
+  if (marketActivityPromise) return marketActivityPromise;
+  marketActivityPromise = (async () => {
+  // Read the market's transaction stream in one query. Some Previewnet
+  // indexer builds omit entrypoint-filtered buy results even though the
+  // operation is present in the contract activity stream.
+  const response = await tzkt('/v1/operations/transactions?target=' + encodeURIComponent(MARKET) +
+    '&status=applied&sort.asc=id&limit=10000');
+  const operations = (Array.isArray(response) ? response : []).sort((a, b) => Number(a.id) - Number(b.id));
+  const listings = new Map();
+  let nextListingId = 0;
+  const events = [];
+  for (const operation of operations) {
+    const parameter = operation.parameter || operation.parameters || {};
+    const entrypoint = parameter.entrypoint || operation.entrypoint || '';
+    const value = parameter.value ?? operation.value ?? {};
+    const numeric = raw => {
+      if (raw == null) return NaN;
+      if (typeof raw === 'number') return raw;
+      if (typeof raw === 'string') return Number(raw);
+      if (typeof raw === 'object') {
+        if (raw.int != null) return Number(raw.int);
+        if (raw.nat != null) return Number(raw.nat);
+        if (raw.value != null) return numeric(raw.value);
+        if (Array.isArray(raw.args) && raw.args.length === 1) return numeric(raw.args[0]);
+      }
+      return NaN;
+    };
+    if (entrypoint === 'list_token') {
+      const listingId = nextListingId++;
+      const record = {
+        id: listingId,
+        tokenId: numeric(value.token_id ?? value.tokenId),
+        amount: numeric(value.amount ?? 1),
+        price: numeric(value.price),
+        seller: operation.sender && operation.sender.address || null,
+      };
+      if (!Number.isFinite(record.tokenId)) continue;
+      listings.set(listingId, record);
+      events.push({ type: 'listed', record, operation });
+    } else {
+      if (entrypoint !== 'buy' && entrypoint !== 'cancel_listing') continue;
+      const listingId = numeric(value.listing_id ?? value.listingId ?? value);
+      const record = listings.get(listingId);
+      if (record) events.push({
+        type: entrypoint === 'buy' ? 'sale' : 'cancelled', record, operation,
+        buyer: entrypoint === 'buy' && operation.sender && operation.sender.address || null,
+      });
+    }
+  }
+  // Previewnet may index the FA2 transfer created by a purchase while omitting
+  // the market's buy entrypoint from transaction results. Keep that wallet-to-
+  // wallet leg visible as a transfer so purchases never disappear completely.
+  try {
+    const transfers = await tzkt('/v1/tokens/transfers?token.contract=' + encodeURIComponent(FA2) +
+      '&sort.desc=id&limit=1000');
+    for (const transfer of Array.isArray(transfers) ? transfers : []) {
+      const tokenId = numeric(transfer.token && transfer.token.tokenId);
+      if (!Number.isFinite(tokenId)) continue;
+      const from = transfer.from && (transfer.from.address || transfer.from) || null;
+      const to = transfer.to && (transfer.to.address || transfer.to) || null;
+      const duplicateSale = events.some(event => event.type === 'sale' && event.record.tokenId === tokenId &&
+        event.buyer && to && event.buyer === to && Math.abs(Date.parse(event.operation.timestamp || 0) - Date.parse(transfer.timestamp || 0)) < 120000);
+      if (duplicateSale) continue;
+      events.push({
+        type: 'transfer',
+        record: { tokenId, amount: numeric(transfer.amount) || 1, price: null, seller: from },
+        buyer: to,
+        operation: { id: transfer.id, timestamp: transfer.timestamp },
+      });
+    }
+  } catch (error) { console.warn('TzKT FA2 transfer activity', error); }
+  return events.sort((a, b) => Date.parse(b.operation.timestamp || 0) - Date.parse(a.operation.timestamp || 0) ||
+    Number(b.operation.id || 0) - Number(a.operation.id || 0));
+  })().catch(error => { marketActivityPromise = null; throw error; });
+  return marketActivityPromise;
+}
+
+async function marketplaceHistory(tokenId) {
+  return (await allMarketActivity()).filter(event => event.type !== 'transfer' && event.record.tokenId === Number(tokenId));
+}
+
+async function loadMarketActivity() {
+  const statusNode = $('marketActivityStatus');
+  const rowsNode = $('marketActivityRows');
+  if (!statusNode || !rowsNode) return;
+  statusNode.textContent = 'Loading recent sales and listings…';
+  rowsNode.replaceChildren();
+  try {
+    const events = (await allMarketActivity()).slice(0, 40);
+    statusNode.textContent = events.length ? 'Latest ' + events.length + ' marketplace events' : 'No indexed marketplace activity yet.';
+    for (const event of events) {
+      const row = document.createElement('div'); row.className = 'market-event';
+      const itemCell = document.createElement('div');
+      const open = document.createElement('button'); open.type = 'button'; open.textContent = 'Token #' + event.record.tokenId;
+      open.onclick = () => {
+        const tok = state.tokens.find(t => Number(t.id) === Number(event.record.tokenId)) ||
+          { id: event.record.tokenId, name: 'Token #' + event.record.tokenId, svg: null };
+        openTokenDetails(tok, null);
+      };
+      itemCell.appendChild(open);
+      const actionCell = document.createElement('div');
+      const timestamp = event.operation.timestamp ? new Date(event.operation.timestamp).toLocaleString() : 'Date unavailable';
+      const action = event.type === 'sale' ? 'Sale' : event.type === 'listed' ? 'Listed' :
+        event.type === 'transfer' ? 'Transfer' : 'Listing cancelled';
+      actionCell.textContent = action;
+      const date = document.createElement('small'); date.textContent = timestamp; actionCell.appendChild(date);
+      const peopleCell = document.createElement('div');
+      if (event.type === 'sale' || event.type === 'transfer') {
+        peopleCell.textContent = (event.type === 'sale' ? 'Buyer: ' : 'To: ') + (event.buyer || 'unknown');
+        const seller = document.createElement('small'); seller.textContent =
+          (event.type === 'sale' ? 'Seller: ' : 'From: ') + (event.record.seller || 'unknown'); peopleCell.appendChild(seller);
+      } else {
+        peopleCell.textContent = 'Seller: ' + (event.record.seller || 'unknown');
+        if (event.type === 'cancelled' && event.operation.sender && event.operation.sender.address !== event.record.seller) {
+          const actor = document.createElement('small'); actor.textContent = 'Cancelled by: ' + event.operation.sender.address; peopleCell.appendChild(actor);
+        }
+      }
+      const detailsCell = document.createElement('div');
+      const each = Number(event.record.price) / 1e6;
+      const amount = Number(event.record.amount || 1);
+      detailsCell.textContent = amount + ' edition(s) · ' + (event.type === 'sale' ? (each * amount) + ' ꜩ total' :
+        event.type === 'transfer' ? 'price not indexed' : each + ' ꜩ per edition');
+      if (event.type === 'sale') { const eachNode = document.createElement('small'); eachNode.textContent = each + ' ꜩ each'; detailsCell.appendChild(eachNode); }
+      row.append(itemCell, actionCell, peopleCell, detailsCell);
+      rowsNode.appendChild(row);
+    }
+  } catch (error) {
+    statusNode.textContent = 'Could not load marketplace activity: ' + (error.message || error);
+  }
+}
+
+function renderTokenMetadata(tok) {
+  const root = $('detailMetadata');
+  root.replaceChildren();
+  const heading = document.createElement('h3');
+  heading.textContent = 'Metadata';
+  heading.style.margin = '0 0 8px';
+  root.appendChild(heading);
+  const meta = tok && tok.meta || {};
+  const fields = [
+    ['Description', meta.description], ['Creator', tok && tok.creator],
+    ['Tags', meta.tags],
+  ];
+  const artifact = tok && tok.artifactUri;
+  if (artifact) fields.push(['Artwork data', /^data:image\/svg/i.test(artifact) || /<svg[\s>]/i.test(artifact)
+    ? 'On-chain SVG (' + artifact.length.toLocaleString() + ' characters)' : artifact]);
+  let shown = 0;
+  for (const [label, raw] of fields) {
+    if (raw == null || raw === '') continue;
+    let value = raw;
+    if (Array.isArray(value)) value = value.join(', ');
+    else if (typeof value === 'object') value = JSON.stringify(value);
+    const row = document.createElement('div'); row.className = 'detail-metadata-row';
+    const small = document.createElement('small'); small.textContent = label;
+    const text = document.createElement('div'); text.textContent = String(value);
+    row.append(small, text); root.appendChild(row); shown++;
+  }
+  if (!shown) {
+    const empty = document.createElement('div'); empty.className = 'detail-metadata-row';
+    empty.textContent = 'No descriptive metadata was stored for this token.';
+    root.appendChild(empty);
+  }
+}
+
+function addDetailStat(label, value) {
+  const box = document.createElement('div'); box.className = 'detail-stat';
+  const small = document.createElement('small'); small.textContent = label;
+  const strong = document.createElement('strong'); strong.textContent = value;
+  box.append(small, strong); return box;
+}
+
+async function openTokenDetails(tok, listing) {
+  const tokenId = Number(listing ? listing.tokenId : tok.id);
+  $('detailTitle').textContent = (tok && tok.name) || ('Token #' + tokenId);
+  $('detailId').textContent = 'Token #' + tokenId + (listing ? ' · listing #' + listing.id : '');
+  $('detailArt').replaceChildren();
+  if (tok && tok.svg) {
+    const img = document.createElement('img'); img.alt = tok.name || ('Token #' + tokenId);
+    img.src = /^data:image\/svg/i.test(tok.svg) ? tok.svg : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(tok.svg);
+    $('detailArt').appendChild(img);
+  } else $('detailArt').textContent = 'Artwork URI unavailable';
+  renderTokenMetadata(tok);
+  $('detailInfo').replaceChildren(addDetailStat('Editions created', 'Loading…'), addDetailStat('Current supply', 'Loading…'));
+  $('detailHistory').textContent = 'Loading transfer history…';
+  $('tokenDetail').classList.add('open');
+  try {
+    const [statsResult, historyResult, creationResult, marketResult] = await Promise.allSettled([
+      tokenStats(tokenId), tokenHistory(tokenId), tokenCreation(tokenId), marketplaceHistory(tokenId)
+    ]);
+    const stats = statsResult.status === 'fulfilled' ? statsResult.value : { totalSupply: null, holders: null };
+    const history = historyResult.status === 'fulfilled' ? historyResult.value : [];
+    const creation = creationResult.status === 'fulfilled' ? creationResult.value : null;
+    const marketHistory = marketResult.status === 'fulfilled' ? marketResult.value : [];
+    $('detailInfo').replaceChildren(
+      addDetailStat('Editions created', creation && creation.editions != null ? String(creation.editions) : 'Not indexed'),
+      addDetailStat('Current supply', stats.totalSupply == null || !Number.isFinite(stats.totalSupply) ? 'Not indexed' : String(stats.totalSupply)),
+      addDetailStat('Holders', stats.holders == null ? '—' : String(stats.holders)),
+      addDetailStat('Listed editions', listing ? String(listing.amount) : 'Not listed'),
+      addDetailStat('Created', creation && creation.timestamp ? new Date(creation.timestamp).toLocaleString() : 'Not indexed')
+    );
+    const holdersRoot = $('detailHolders'); holdersRoot.replaceChildren();
+    const holdersTitle = document.createElement('h3'); holdersTitle.textContent = 'Current holders'; holdersTitle.style.margin = '0 0 8px';
+    holdersRoot.appendChild(holdersTitle);
+    if (stats.holderBalances && stats.holderBalances.length) {
+      stats.holderBalances.forEach(holder => {
+        const row = document.createElement('div'); row.className = 'detail-metadata-row';
+        const link = document.createElement('a'); link.href = EXPLORER + '/accounts/' + encodeURIComponent(holder.address);
+        link.target = '_blank'; link.rel = 'noopener'; link.textContent = holder.address;
+        const balance = document.createElement('span'); balance.textContent = ' · ' + holder.balance + ' edition(s)';
+        row.append(link, balance); holdersRoot.appendChild(row);
+      });
+    } else {
+      const empty = document.createElement('div'); empty.className = 'detail-metadata-row';
+      empty.textContent = stats.holders === 0 ? 'No active holders indexed.' : 'Holder addresses unavailable from the indexer.';
+      holdersRoot.appendChild(empty);
+    }
+    const historyRoot = $('detailHistory'); historyRoot.replaceChildren();
+    const events = history.map(item => ({ type: 'transfer', item }));
+    if (creation) events.push({ type: 'creation', item: creation });
+    marketHistory.forEach(item => events.push({ type: item.type, item: item.record, operation: item.operation, buyer: item.buyer }));
+    if (!events.length) {
+      historyRoot.textContent = historyResult.status === 'rejected'
+        ? 'Transfer history unavailable: ' + (historyResult.reason && (historyResult.reason.message || historyResult.reason)) +
+          (creationResult.status === 'rejected' ? ' Creation operations unavailable: ' + (creationResult.reason.message || creationResult.reason) : '') +
+          (marketResult.status === 'rejected' ? ' Market history unavailable: ' + (marketResult.reason.message || marketResult.reason) : '')
+        : creationResult.status === 'rejected'
+          ? 'No transfer records. Mint operation lookup failed: ' + (creationResult.reason.message || creationResult.reason)
+          : 'No indexed transfers or creation operations found.';
+      return;
+    }
+    events.sort((a, b) => {
+      const ta = a.item.timestamp ? Date.parse(a.item.timestamp) : 0;
+      const tb = b.item.timestamp ? Date.parse(b.item.timestamp) : 0;
+      return tb - ta;
+    });
+    events.forEach(event => {
+      const row = document.createElement('div'); row.className = 'history-row';
+      if (['listed', 'sale', 'cancelled'].includes(event.type)) {
+        const record = event.item;
+        const operation = event.operation || {};
+        const time = operation.timestamp ? new Date(operation.timestamp).toLocaleString() : 'Time unavailable';
+        const priceEach = Number(record.price) / 1e6;
+        const total = priceEach * Number(record.amount || 1);
+        const line = document.createElement('div');
+        if (event.type === 'listed') line.textContent = 'Listed · ' + record.amount + ' edition(s) · ' + priceEach + ' ꜩ each · ' + time;
+        else if (event.type === 'sale') line.textContent = 'Sold · ' + record.amount + ' edition(s) · ' + total + ' ꜩ total · ' + time;
+        else line.textContent = 'Listing cancelled · ' + time;
+        const parties = document.createElement('div'); parties.style.color = 'var(--muted)';
+        parties.textContent = event.type === 'sale'
+          ? 'Sold by ' + (record.seller || 'unknown') + ' · transferred to ' + (event.buyer || 'unknown')
+          : 'Seller ' + shortAddr(record.seller || '');
+        row.append(line, parties); historyRoot.appendChild(row);
+        return;
+      }
+      if (event.type === 'creation') {
+        const item = event.item;
+        const line = document.createElement('div');
+        line.textContent = item.type + (item.editions == null ? '' : ' · ' + item.editions + ' edition(s)') +
+          (item.timestamp ? ' · ' + new Date(item.timestamp).toLocaleString() : '');
+        const parties = document.createElement('div'); parties.style.color = 'var(--muted)';
+        parties.textContent = 'Created by ' + (item.creator ? shortAddr(item.creator) : 'unknown') + ' · contract operation';
+        row.append(line, parties); historyRoot.appendChild(row);
+        return;
+      }
+      const item = event.item;
+      const time = item.timestamp ? new Date(item.timestamp).toLocaleString() : ('Block ' + (item.level || '—'));
+      const from = item.from && (item.from.address || item.from) || null;
+      const to = item.to && (item.to.address || item.to) || null;
+      const action = !from ? 'Minted' : 'Transferred';
+      const line = document.createElement('div');
+      line.textContent = action + ' · ' + (item.amount || '1') + ' edition(s) · ' + time;
+      const parties = document.createElement('div'); parties.style.color = 'var(--muted)';
+      parties.textContent = (from ? shortAddr(String(from)) : 'FA2') + ' → ' + (to ? shortAddr(String(to)) : 'burned');
+      row.append(line, parties); historyRoot.appendChild(row);
+    });
+  } catch (e) {
+    $('detailHistory').textContent = 'History unavailable: ' + (e.message || e);
+  }
+}
+
+$('detailClose').onclick = () => $('tokenDetail').classList.remove('open');
+$('tokenDetail').onclick = e => { if (e.target === $('tokenDetail')) $('tokenDetail').classList.remove('open'); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('tokenDetail').classList.remove('open'); });
+
+function render() {
+  const grid = $('grid');
+  grid.innerHTML = '';
+  const q = ($('search').value || '').trim().toLowerCase();
+  const byId = new Map(state.tokens.map(t => [t.id, t]));
+  let rows = [];
+
+  if (state.filter === 'listed' || state.filter === 'price-asc' || state.filter === 'price-desc') {
+    rows = state.listings.map(L => ({ listing: L, tok: byId.get(L.tokenId) || { id: L.tokenId, name: 'Token #' + L.tokenId, svg: null } }));
+    if (state.filter === 'price-asc') rows.sort((a, b) => a.listing.price - b.listing.price);
+    if (state.filter === 'price-desc') rows.sort((a, b) => b.listing.price - a.listing.price);
+  } else if (state.filter === 'owned') {
+    rows = [...state.owned.keys()].map(id => ({
+      listing: state.listings.find(L => L.tokenId === id && L.seller === state.address) || null,
+      tok: byId.get(id) || { id, name: 'Token #' + id, svg: null },
+    }));
+  } else {
+    // all tokens + attach listing if any
+    const seen = new Set();
+    state.tokens.forEach(t => {
+      seen.add(t.id);
+      const L = state.listings.find(x => x.tokenId === t.id);
+      rows.push({ listing: L || null, tok: t });
+    });
+    state.listings.forEach(L => {
+      if (!seen.has(L.tokenId)) rows.push({ listing: L, tok: { id: L.tokenId, name: 'Token #' + L.tokenId, svg: null } });
+    });
+  }
+
+  if (q) {
+    rows = rows.filter(({ listing, tok }) => {
+      const hay = [tok.id, tok.name, listing && listing.seller, listing && listing.id].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  if (!rows.length) {
+    grid.innerHTML = '<div class="empty">Nothing here yet. Mint on Factory / Glitch Paint, then list.</div>';
+    return;
+  }
+  rows.forEach(({ listing, tok }) => grid.appendChild(cardForToken(tok, listing)));
+}
+
+async function refresh() {
+  status('Reading market + FA2 storage…');
+  try {
+    const { marketFa2 } = await loadListings();
+    // Keep the deployed collection visible even if the market FA2 is misconfigured.
+    await loadTokensFromFa2(FA2);
+    if (state.address) await loadOwned();
+    status(
+      (marketFa2 && marketFa2 !== FA2 ? 'Market FA2 mismatch (' + shortAddr(marketFa2) + '); expected ' + shortAddr(FA2) + ' · ' : '') +
+      state.listings.length + ' listing(s) · ' + state.tokens.length + ' token(s) scanned · FA2 ' + shortAddr(marketFa2 || FA2),
+      marketFa2 && marketFa2 !== FA2 ? 'err' : 'ok'
+    );
+    render();
+    marketActivityPromise = null;
+    loadMarketActivity();
+  } catch (e) {
+    console.error(e);
+    status('Load failed: ' + (e.message || e), 'err');
+  }
+}
+
+// --- Wallets (lightweight Beacon + MetaMask) ---
+async function connectTezos() {
+  status('Loading octez.connect…');
+  const sdk = await loadTezethOctezSdk();
+  const NetworkType = sdk.NetworkType;
+  const network = { type: NetworkType && NetworkType.CUSTOM != null ? NetworkType.CUSTOM : 'custom', name: 'tezosx-previewnet', rpcUrl: RPC };
+  const client = new sdk.DAppClient({
+    name: 'TEZETH',
+    network,
+  });
+  // Current Beacon / octez.connect clients take the network in the constructor.
+  const permission = await client.requestPermissions();
+  const active = permission && permission.address ? permission : await client.getActiveAccount();
+  if (!active || !active.address) throw new Error('Tezos wallet did not return an account');
+  state.mode = 'tezos';
+  state.evm = null;
+  state.alias = null;
+  state.eth = null;
+  state.address = active.address;
+  state.beacon = client;
+  $('walletChip').textContent = shortAddr(state.address);
+  $('walletChip').classList.add('on');
+  $('btnDisconnect').style.display = '';
+  status('Connected ' + state.address, 'ok');
+  await refresh();
+}
+
+async function loadTezethOctezSdk() {
+  if (window.__tezethOctezSdk) return window.__tezethOctezSdk;
+  const sources = [
+    'https://unpkg.com/@tezos-x/octez.connect-sdk@5.0.6/dist/octez.connect.min.js',
+    'https://cdn.jsdelivr.net/npm/@tezos-x/octez.connect-sdk@5.0.6/dist/octez.connect.min.js'
+  ];
+  let lastError;
+  for (const src of sources) {
+    try {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src; script.onload = resolve; script.onerror = reject;
+        document.head.appendChild(script);
+      });
+      const root = window.beacon || window.octezConnect || window.OctezConnect || window;
+      const sdk = root.DAppClient ? root : (root.beacon && root.beacon.DAppClient ? root.beacon : null);
+      if (sdk && sdk.DAppClient) return (window.__tezethOctezSdk = sdk);
+      throw new Error('octez.connect loaded without DAppClient');
+    } catch (e) { lastError = e; }
+  }
+  throw new Error('Could not load octez.connect wallet client: ' + (lastError && lastError.message || 'DAppClient unavailable'));
+}
+
+async function connectEvm() {
+  const eth = window.ethereum;
+  if (!eth) throw new Error('Install MetaMask');
+  const chainIdHex = '0x1f440';
+  try { await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: chainIdHex }] }); }
+  catch (e) {
+    if (e.code !== 4902 && !/unrecognized chain/i.test(String(e.message || ''))) throw e;
+    await eth.request({ method: 'wallet_addEthereumChain', params: [{
+      chainId: chainIdHex, chainName: 'Tezos X Previewnet',
+      nativeCurrency: { name: 'Tez', symbol: 'XTZ', decimals: 18 },
+      rpcUrls: ['https://evm.previewnet.tezosx.nomadic-labs.com'],
+      blockExplorerUrls: [EXPLORER]
+    }] });
+  }
+  const accs = await eth.request({ method: 'eth_requestAccounts' });
+  const evmAddress = accs[0];
+  const aliasRes = await fetch('https://evm.previewnet.tezosx.nomadic-labs.com', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tez_getEthereumTezosAddress', params: [evmAddress] })
+  });
+  const aliasJson = await aliasRes.json();
+  if (!aliasJson.result || !/^KT1/.test(aliasJson.result)) throw new Error('Could not resolve MetaMask Tezos alias');
+  state.mode = 'evm';
+  state.evm = evmAddress;
+  state.alias = aliasJson.result;
+  state.eth = eth;
+  state.address = state.alias;
+  $('walletChip').textContent = 'EVM ' + shortAddr(state.evm);
+  $('walletChip').classList.add('on');
+  $('btnDisconnect').style.display = '';
+  status('MetaMask ' + state.evm + ' · Tezos alias ' + state.alias, 'ok');
+  await refresh();
+}
+
+function disconnect() {
+  state.mode = null;
+  state.address = null;
+  state.evm = null;
+  state.alias = null;
+  state.eth = null;
+  state.owned.clear();
+  $('walletChip').textContent = 'not connected';
+  $('walletChip').classList.remove('on');
+  $('btnDisconnect').style.display = 'none';
+  paintOwned();
+  status('Disconnected');
+}
+
+async function beaconOp(destination, parameters, amountMutez = '0') {
+  if (!state.beacon) throw new Error('Connect Tezos wallet first');
+  const res = await state.beacon.requestOperation({
+    operationDetails: [{
+      kind: 'transaction',
+      amount: String(amountMutez),
+      destination,
+      parameters,
+    }],
+  });
+  const hash = res.transactionHash || res.operationHash || res.opHash || (res.transactionHashes && res.transactionHashes[0]);
+  if (hash) {
+    try {
+      const taquito = await loadTaquito();
+      const Tezos = new taquito.TezosToolkit(RPC);
+      await Tezos.operation(hash).confirmation(1);
+    } catch (e) { console.warn('Could not wait for Tezos confirmation', e); }
+  }
+  return res;
+}
+
+function michelineNat(n) {
+  let v = BigInt(n), byte = Number(v & 63n); v >>= 6n; const out = [0];
+  while (v > 0n) { out.push(byte | 128); byte = Number(v & 127n); v >>= 7n; }
+  out.push(byte); return out.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function forgeMicheline(n) {
+  const len = h => (h.length / 2).toString(16).padStart(8, '0');
+  const utf = s => Array.from(new TextEncoder().encode(s), b => b.toString(16).padStart(2, '0')).join('');
+  if (Array.isArray(n)) { const b = n.map(forgeMicheline).join(''); return '02' + len(b) + b; }
+  if (n.int !== undefined) return michelineNat(n.int);
+  if (n.string !== undefined) { const b = utf(n.string); return '01' + len(b) + b; }
+  if (n.bytes !== undefined) { const b = String(n.bytes).replace(/^0x/i, ''); return '0a' + len(b) + b; }
+  const codes = { Left:'05', Pair:'07', Right:'08', Unit:'0b', True:'0e', False:'03', Some:'09', None:'06' };
+  let args = n.args || [];
+  if (n.prim === 'Pair' && args.length > 2) return forgeMicheline({prim:'Pair',args:[args[0],{prim:'Pair',args:args.slice(1)}]});
+  if (!codes[n.prim] || args.length > 2) throw new Error('Unsupported Michelson value ' + n.prim);
+  return ['03','05','07'][args.length] + codes[n.prim] + args.map(forgeMicheline).join('');
+}
+function encodeNacCall(dest, entrypoint, dataHex) {
+  const word = n => n.toString(16).padStart(64, '0');
+  const utf = s => Array.from(new TextEncoder().encode(s), b => b.toString(16).padStart(2, '0')).join('');
+  const parts = [utf(dest), utf(entrypoint), dataHex].map(h => word(h.length / 2) + h.padEnd(Math.ceil(h.length / 64) * 64, '0'));
+  let offset = 96, head = ''; for (const p of parts) { head += word(offset); offset += p.length / 2; }
+  return '0xa1544fc3' + head + parts.join('');
+}
+async function nacEntrypoint(dest, method, args, valueMutez = 0) {
+  if (state.mode !== 'evm' || !state.eth || !state.evm) throw new Error('Connect MetaMask first');
+  const taquito = await loadTaquito(), Tezos = new taquito.TezosToolkit(RPC), c = await Tezos.contract.at(dest);
+  const fn = c.methodsObject && c.methodsObject[method];
+  if (typeof fn !== 'function') throw new Error('Contract has no entrypoint ' + method);
+  const call = args === undefined ? fn() : fn(args), params = await call.toTransferParams();
+  const data = forgeMicheline(params.parameter.value);
+  const tx = { from: state.evm, to: '0xff00000000000000000000000000000000000007',
+    value: valueMutez ? '0x' + (BigInt(valueMutez) * 1000000000000n).toString(16) : '0x0',
+    data: encodeNacCall(dest, params.parameter.entrypoint || method, data) };
+  const estimate = BigInt(await state.eth.request({method:'eth_estimateGas',params:[tx]}));
+  if (estimate <= 0n || estimate > 30000000n) throw new Error('NAC gas estimate ' + (Number(estimate)/1e6).toFixed(1) + 'M exceeds Previewnet 30M limit');
+  const gas = '0x' + ((estimate * 120n / 100n > 30000000n ? 30000000n : estimate * 120n / 100n).toString(16));
+  const hash = await state.eth.request({method:'eth_sendTransaction',params:[{...tx,gas}]});
+  for (let i=0;i<60;i++) { await new Promise(r=>setTimeout(r,2500)); const receipt=await state.eth.request({method:'eth_getTransactionReceipt',params:[hash]}); if (receipt) { if (receipt.status !== '0x1') throw new Error('NAC operation reverted: ' + hash); return hash; } }
+  throw new Error('NAC operation still pending: ' + hash);
+}
+
+async function buyListing(listing) {
+  const total = listing.price * listing.amount;
+  if (state.mode === 'evm') return nacEntrypoint(MARKET, 'buy', listing.id, total);
+  if (state.mode !== 'tezos') throw new Error('Connect a wallet to buy');
+  // Taquito encodes entrypoint
+  const taquito = await loadTaquito();
+  const Tezos = new taquito.TezosToolkit(RPC);
+  const c = await Tezos.contract.at(MARKET);
+  const transfer = await c.methodsObject.buy(listing.id).toTransferParams({ amount: total, mutez: true });
+  await beaconOp(MARKET, transfer.parameter, String(total));
+}
+
+async function cancelListing(listingId) {
+  if (state.mode === 'evm') return nacEntrypoint(MARKET, 'cancel_listing', listingId);
+  if (state.mode !== 'tezos') throw new Error('Connect a wallet');
+  const taquito = await loadTaquito();
+  const Tezos = new taquito.TezosToolkit(RPC);
+  const c = await Tezos.contract.at(MARKET);
+  const transfer = await c.methodsObject.cancel_listing(listingId).toTransferParams();
+  await beaconOp(MARKET, transfer.parameter, '0');
+}
+
+async function listToken(tokenId, amount, priceTez) {
+  const marketStorage = await readStorage(MARKET);
+  const marketFa2 = String(marketStorage.fa2 || '');
+  if (marketFa2 !== FA2) throw new Error('Market FA2 is ' + marketFa2 + '. Ask the market admin to set_fa2 to ' + FA2 + ' before listing.');
+  if (state.mode === 'evm') {
+    const mutez = Math.round(Number(priceTez) * 1e6);
+    if (!(mutez > 0)) throw new Error('Price must be > 0');
+    await nacEntrypoint(FA2, 'add_operator', MARKET);
+    return nacEntrypoint(MARKET, 'list_token', { token_id:Number(tokenId), amount:Number(amount), price:mutez, duration_sec:0 });
+  }
+  if (state.mode !== 'tezos') throw new Error('Connect a wallet to list');
+  const mutez = Math.round(Number(priceTez) * 1e6);
+  if (!(mutez > 0)) throw new Error('Price must be > 0');
+  const taquito = await loadTaquito();
+  const Tezos = new taquito.TezosToolkit(RPC);
+  // operator
+  const fa2 = await Tezos.contract.at(FA2);
+  let opParams;
+  if (fa2.methodsObject.add_operator) {
+    opParams = await fa2.methodsObject.add_operator(MARKET).toTransferParams();
+    await beaconOp(FA2, opParams.parameter, '0');
+  } else if (fa2.methodsObject.update_operators) {
+    opParams = await fa2.methodsObject.update_operators([{
+      add_operator: { owner: state.address, operator: MARKET, token_id: Number(tokenId) },
+    }]).toTransferParams();
+    await beaconOp(FA2, opParams.parameter, '0');
+  }
+  const mkt = await Tezos.contract.at(MARKET);
+  let listParams;
+  try {
+    listParams = await mkt.methodsObject.list_token({
+      token_id: Number(tokenId),
+      amount: Number(amount),
+      price: mutez,
+      duration_sec: 0,
+    }).toTransferParams();
+  } catch (_) {
+    listParams = await mkt.methodsObject.list_token(Number(tokenId), Number(amount), mutez, 0).toTransferParams();
+  }
+  await beaconOp(MARKET, listParams.parameter, '0');
+}
+
+function openList(id) {
+  $('listTokenId').value = id;
+  const balance = Number(state.owned.get(Number(id)) || 0);
+  const alreadyListed = state.listings
+    .filter(item => item.tokenId === Number(id) && item.seller === state.address)
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const available = Math.max(0, balance - alreadyListed);
+  $('listAmount').max = String(available);
+  $('listAmount').value = available > 0 ? '1' : '0';
+  $('listBalance').textContent = 'Wallet balance: ' + balance + ' · already listed: ' + alreadyListed + ' · available to list: ' + available;
+  $('listSubmit').disabled = available < 1;
+  $('listDrawer').classList.add('open');
+}
+$('listCancel').onclick = () => $('listDrawer').classList.remove('open');
+$('listDrawer').addEventListener('click', (e) => {
+  if (e.target === $('listDrawer')) $('listDrawer').classList.remove('open');
+});
+$('listSubmit').onclick = async () => {
+  try {
+    status('Listing… approve operator + list in wallet');
+    await listToken(
+      Number($('listTokenId').value),
+      Number($('listAmount').value || 1),
+      Number($('listPrice').value)
+    );
+    $('listDrawer').classList.remove('open');
+    status('Listed', 'ok');
+    await refresh();
+  } catch (e) {
+    status(String(e.message || e), 'err');
+  }
+};
+
+$('btnTezos').onclick = () => connectTezos().catch(e => {
+  const message = String(e.message || e);
+  status(/NETWORK_NOT_SUPPORTED|wallet does not support this network/i.test(message)
+    ? 'Kukai does not support Tezos X Previewnet; use Temple or Signet for Tezos, or MetaMask for EVM.'
+    : message, 'err');
+});
+$('btnEvm').onclick = () => connectEvm().catch(e => status(String(e.message || e), 'err'));
+$('btnDisconnect').onclick = disconnect;
+$('btnRefresh').onclick = () => refresh();
+$('btnRefreshActivity').onclick = () => { marketActivityPromise = null; loadMarketActivity(); };
+$('search').oninput = () => render();
+document.querySelectorAll('.filters button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.filters button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.filter = btn.dataset.filter;
+    render();
+  };
+});
+
+refresh();
+</script>
+</body>
+</html>
